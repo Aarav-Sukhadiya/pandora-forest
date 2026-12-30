@@ -52,6 +52,7 @@ Every lit material goes through `night()`, which patches a standard three.js mat
 - A `Field` has one `InstancedMesh` per level of detail and refills them as the camera moves (`refreshFields()`, a few fields per frame). Level distances are multiplied by the instance's size unless `absolute`. Models go full → simplified → card, a picture on crossed planes.
 - Large single objects go in `far`, which hides them beyond `FAR_VIEW`.
 - The valley under the overlook is `valleyForest()`: only domes of leaf clusters, kept low towards `LAKE` so the water stays in view, with a few giant mushrooms. The lake sits where it mirrors the planet from the overlook.
+- The edge of the map is hidden by `outerWoods()` (domes of leaves far from the path) and by the ridges drawn into `skyColor()`, which the water mirrors too. Both have to leave the planet clear.
 - The canopy dominates the triangle count (about 90 leaf clusters per tree), so be careful with its `near`/`middle` distances.
 - In flora geometry, the vertex `color` attribute is glow strength, not colour. The hue comes from the instance's `glow`.
 - Plants don't use real lights. They push to `lights`, which the Ground section bakes into the ground's vertex colours, so anything that adds to `lights` must run before that section.

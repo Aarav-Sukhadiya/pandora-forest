@@ -180,7 +180,21 @@ const skyGLSL = /* glsl */`
           }
         }
         float mist = exp(-max(d.y, 0.0) * 7.0);
-        return mix(c, mistColor(d), mist);
+        c = mix(c, mistColor(d), mist);
+        // Forested ridges all round the horizon, paler the further away, so the world has no visible end.
+        if (d.y < 0.34) {
+          vec3 round = vec3(normalize(d.xz + 1e-5), 0.0);
+          for (int i = 0; i < 3; i++) {
+            float k = float(i);
+            vec3 at = vec3(round.xy * (2.6 + k * 1.7), k * 7.0);
+            float top = 0.150 - k * 0.045 + (0.15 - k * 0.035) * (noise(at) - 0.35) + 0.03 * noise(at * 4.0);
+            top += (0.007 + 0.004 * k) * noise(vec3(round.xy * 60.0, k)) + 0.004 * noise(vec3(round.xy * 150.0, k + 5.0)) + 0.002 * noise(vec3(round.xy * 420.0, k + 9.0));     // treetops
+            vec3 woods = mix(mistColor(d) * 0.80, vec3(0.006, 0.030, 0.036), 0.22 + 0.17 * k);
+            woods = mix(mistColor(d), woods, smoothstep(-0.01, max(top, 0.02), d.y));       // each stands in mist
+            c = mix(c, woods, smoothstep(0.003, -0.003, d.y - top));
+          }
+        }
+        return c;
       }`;
 export function makeSky() {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 64, 40), new THREE.ShaderMaterial({

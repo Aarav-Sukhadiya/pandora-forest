@@ -16,6 +16,7 @@ import { makeMoments } from './moments.js';
 // ---------- Settings ----------
 const GIANT_TREES = 150;
 const VALLEY_TREES = 700;           // treetops below the overlook, at most
+const OUTER_TREES = 420;            // far from the path on both sides
 const GREAT_TREE_SIZE = 5;
 const TREE_SEED = 101;               // another number grows another great tree
 const FERNS = 2600;
@@ -382,6 +383,7 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
   for (const { x, z, size, c } of valley) lights.push({ x, z, reach: size * 1.1, c: color(c, 1.2) });
   instanced(flora.giantMushroom(0.6), look(0x24343c, 0.9, { sway: 0.006, reach: 180 }), stand(valley, 0.3), { reach: 180, shadows: false, steps: [[3, 1], [0, 0.3]] });
   withSeed(77, () => valleyForest(valley));
+  withSeed(78, outerWoods);
   lights.push({ x: LAKE.x, z: LAKE.z, reach: LAKE.r + 16, c: color(TEAL, 0.8) });
   lights.push({ ...POOLS[1], reach: 34, c: color(BLUE, 0.6) });      // the waterfall lights its surroundings
   const pads = [];
@@ -419,11 +421,38 @@ function valleyForest(mushrooms) {
     const tall = depth < 0.95 ? between(3, 8) : between(9, 20) + s * 0.6 + 5 * noise(x * 0.04, z * 0.04, 2);
     crowns.push({ x, z, s, y: Math.max(Math.min(ground + tall, roof - s * 0.6), ground + (depth < 0.95 ? s * 0.3 : 0.5)) });
   }
+  treetops(crowns, 0.85);
+}
+// More woods beyond the giant trees on both sides, so there is always forest behind the forest.
+function outerWoods() {
+  const crowns = [];
+  for (let tries = 0; crowns.length < OUTER_TREES && tries < 20000; tries++) {
+    const z = between(END_Z - 130, START_Z + 5), side = random() < 0.5 ? -1 : 1, x = pathX(z) + side * between(46, 122), s = between(5, 9);
+    if (cliff(x, z) > 0.01 || inWall(x, z, 6) || inClearing(x, z, 42) || blocksView(x, z)) continue;
+    if (z < END_Z + 15 && Math.abs(x) < 24 + (END_Z + 15 - z) * 0.55 || crowns.some(c => Math.hypot(c.x - x, c.z - z) < (c.s + s) * 0.62)) continue;
+    crowns.push({ x, z, s, y: groundHeight(x, z) + s * between(1.5, 2.3) });
+  }
+  // Trunks below them, and bushes round their feet.
+  const trunk = new THREE.CylinderGeometry(0.55, 1, 1, 9, 6).translate(0, 0.5, 0), at = trunk.attributes.position;
+  for (let i = 0; i < at.count; i++) { const flare = 1 + 1.1 * (1 - at.getY(i)) ** 6; at.setX(i, at.getX(i) * flare); at.setZ(i, at.getZ(i) * flare); }
+  trunk.computeVertexNormals();
+  instanced(trunk, night(new THREE.MeshStandardMaterial({ map: bark.map, roughness: 1, color: 0x7f8a80 }), { reach: TREE_VIEW, veins: 'light = albedo * vec3(0.05, 0.12, 0.13);' }),
+    crowns.map(({ x, y, z, s }) => ({ m: matrix(x, groundHeight(x, z) - 0.4, z, [s * 0.16, y - groundHeight(x, z) + s, s * 0.16], random() * 6.28, between(-0.05, 0.05), between(-0.05, 0.05)) })), { reach: TREE_VIEW, shadows: false, steps: [[0, 1]] });
+  const bushes = crowns.flatMap(({ x, z }) => [0, 1].map(() => {
+    const px = x + between(-7, 7), pz = z + between(-7, 7), s = between(2.2, 4.2);
+    return { x: px, z: pz, s, y: groundHeight(px, pz) + s * 0.2 };
+  })).filter(b => cliff(b.x, b.z) < 0.01 && !blocksView(b.x, b.z));
+  treetops(crowns, 1.9);
+  treetops(bushes, 0.8);
+}
+// Trees as domes of leaf clusters. tall: height of a dome compared to its width.
+function treetops(crowns, tall) {
+  const clusters = [];
   for (const { x, y, z, s } of crowns) {
     const shining = random() < 0.09, glow = color(pick([TEAL, TEAL, GREEN, VIOLET]), shining ? between(0.5, 1) : 0.03), count = Math.round(10 + s * 2);
     for (let i = 0; i < count; i++) {
       const up = 1 - (i + 0.5) / count * 1.25, r = Math.sqrt(Math.max(0, 1 - up * up)) * s * between(0.75, 1), a = i * 2.39996 + s * 9;
-      clusters.push({ m: matrix(x + Math.cos(a) * r, y + up * s * 0.85 + between(-0.3, 0.3), z + Math.sin(a) * r, s * between(0.42, 0.62), random() * 6.28, between(-0.4, 0.4), between(-0.4, 0.4)), glow });
+      clusters.push({ m: matrix(x + Math.cos(a) * r, y + up * s * tall + between(-0.3, 0.3), z + Math.sin(a) * r, s * between(0.42, 0.62), random() * 6.28, between(-0.4, 0.4), between(-0.4, 0.4)), glow });
     }
   }
   const leaves = kit.pachira.filter(p => /leaves/.test(p.name + p.material.name)).slice(0, 2).map(p => ({ ...p, material: p.material.clone() }));
