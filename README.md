@@ -4,6 +4,7 @@ A walk through a glowing night forest, in the browser. Made with three.js.
 
 ![The great tree](docs/great-tree.jpg)
 ![The waterfall](docs/waterfall.jpg)
+![The forest path](docs/forest.jpg)
 
 Run `./start.sh`, then scroll. It opens http://localhost:8081; Ctrl+C stops it. Needs internet, because three.js and meshoptimizer load from a CDN.
 

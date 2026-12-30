@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { between, blocksView, CLEARING_SIZE, CLEARING_Z, cliff, END_Z, EYE, foreground, groundHeight, HOLLOW, inWall, inWater, noise, OVERLOOK, PATH_LENGTH, pathGLSL, pathX, pick, POOLS, random, START_Z, STOPS, WALL, WATER_LEVEL, WATERFALL } from './world.js';
+import { between, blocksView, CLEARING_SIZE, CLEARING_Z, cliff, END_Z, EYE, foreground, groundHeight, HOLLOW, inWall, inWater, noise, OVERLOOK, PATH_LENGTH, pathGLSL, pathX, pick, POOLS, random, START_Z, STOPS, WALL, WATER_LEVEL, WATERFALL, withSeed } from './world.js';
 import { makeSky, makeWater, night, shared } from './glow.js';
 import * as flora from './flora.js';
 import { drawAgain, drawOnce, Field, makeCard, simplify, solid } from './lod.js';
@@ -16,6 +16,7 @@ import * as life from './life.js';
 const GIANT_TREES = 150;
 const VALLEY_TREES = 17;            // below the cliff
 const GREAT_TREE_SIZE = 2.5;
+const TREE_SEED = 101;               // another number grows another great tree
 const FERNS = 2600;
 const BROAD_PLANTS = 2100;
 const GLOW_PLANTS = 1450;
@@ -51,9 +52,9 @@ async function surface(name) {
   const [map, normalMap] = await Promise.all([texture(`${name}-color.webp`, true), texture(`${name}-normal.webp`)]);
   return { map, normalMap };
 }
-const MODEL_NAMES = ['fern', 'calathea', 'anthurium', 'broadleaf', 'nettle', 'pachira', 'rocks', 'log'];
-const [soil, bark, moss, ...loaded] = await Promise.all([
-  surface('forrest_ground_01'), surface('bark_willow'), surface('mossy_rock'),
+const MODEL_NAMES = ['fern', 'calathea', 'anthurium', 'broadleaf', 'nettle', 'pachira', 'rocks', 'log', 'periwinkle', 'thicket', 'shrub', 'boulder', 'stump'];
+const [soil, bark, stone, moss, ...loaded] = await Promise.all([
+  surface('forrest_ground_01'), surface('tree_bark_03'), surface('cliff_side'), surface('forest_leaves_02'),
   ...MODEL_NAMES.map(n => models.loadAsync(n + '.glb').then(g => g.scene)),
 ]);
 
@@ -122,7 +123,8 @@ const cards = new Map();
 // Pictures get their soft light from here: no sheen, and darker gaps between the leaves.
 const softLight = `\n float gaps = 0.35 + 0.95 * noise3(vWorldP * 0.9); diffuseColor.rgb *= gaps; light += diffuseColor.rgb * vec3(0.10, 0.20, 0.24);`;
 function levelsOf(part, look, reach, { near = 11, middle = 28, withTop = false } = {}) {
-  const shape = solid(part.geometry, part.fix);
+  let shape = solid(part.geometry, part.fix);
+  if (shape.index.count > 45000) shape = simplify(shape, 0.15);     // some scans are far too detailed
   if (!cards.has(part)) cards.set(part, makeCard(renderer, shape, part.material.map, withTop));
   const card = cards.get(part);
   const flat = new THREE.MeshLambertMaterial({ map: card.map, alphaTest: 0.42, side: THREE.DoubleSide });
@@ -240,11 +242,14 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
     const [x, y, z] = spot(near, far), size = between(min, max);
     return { m: matrix(x, y - size * 0.03, z, size, random() * 6.28, between(-0.12, 0.12), between(-0.12, 0.12)), glow: color(pick(colors), between(0.3, 1.1)) };
   });
-  for (const list of Object.values(kit)) for (const p of list) if (p.material.alphaTest || p.material.transparent) { p.material.side = THREE.DoubleSide; p.material.transparent = false; p.material.alphaTest = 0.4; p.material.alphaToCoverage = true; }
+  for (const list of Object.values(kit)) for (const p of list) if (p.material.alphaTest || p.material.transparent) { p.material.side = THREE.DoubleSide; p.material.transparent = false; p.material.depthWrite = true; p.material.alphaTest = 0.4; p.material.alphaToCoverage = true; }
   scatter(kit.fern, plants(FERNS, 1.5, 26, 0.8, 2.6, [TEAL, GREEN, BLUE]), { sway: 0.09, veins: leafGlow(1) });
   scatter(kit.calathea, plants(BROAD_PLANTS * 0.35, 1.5, 18, 0.6, 1.7, [VIOLET, TEAL, PINK]), { sway: 0.09, veins: leafGlow(1.3) });
   scatter(kit.anthurium, plants(BROAD_PLANTS * 0.25, 2, 20, 0.9, 2.4, [TEAL, BLUE]), { sway: 0.09, veins: leafGlow(1.1) });
   scatter(kit.broadleaf, plants(BROAD_PLANTS * 0.25, 1.4, 14, 0.4, 1.1, [GREEN, VIOLET]), { sway: 0.09, veins: leafGlow(1.1) });
+  scatter(kit.periwinkle, plants(900, 1.5, 15, 0.7, 1.5, [PINK, VIOLET, VIOLET, BLUE]), { sway: 0.11, veins: leafGlow(1.5) });
+  scatter(kit.thicket, plants(520, 3, 26, 1, 2.6, [GREEN, TEAL]), { sway: 0.10, veins: leafGlow(0.8) });
+  scatter(kit.shrub, plants(420, 4.5, 28, 1.8, 4, [TEAL, BLUE, GREEN]), { sway: 0.07, veins: leafGlow(0.7) });
   scatter(kit.nettle, plants(BROAD_PLANTS * 0.15, 2, 16, 0.7, 1.6, [PINK, TEAL]), { sway: 0.12, veins: leafGlow(1) });
 }
 
@@ -254,13 +259,23 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
     const [x, y, z] = spot(2, 28, 1.3), size = between(0.5, 3.4);
     return { m: matrix(x + Math.sign(x - pathX(z)) * size * 0.4, y - size * 0.12, z, size, random() * 6.28, between(-0.2, 0.2), between(-0.2, 0.2)) };
   });
+  const boulders = Array.from({ length: 60 }, () => {
+    const [x, y, z] = spot(5, 26, 1.2), size = between(1.6, 5);
+    return { m: matrix(x + Math.sign(x - pathX(z)) * size * 0.4, y - size * 0.10, z, size, random() * 6.28, between(-0.15, 0.15), between(-0.15, 0.15)) };
+  });
+  const stumps = Array.from({ length: 34 }, () => {
+    const [x, y, z] = spot(3.2, 16, 1.3), size = between(1.8, 3.6);
+    return { m: matrix(x + Math.sign(x - pathX(z)) * size * 0.4, y - size * 0.06, z, size, random() * 6.28) };
+  });
   for (let i = 0; i < 46; i++) {       // boulders at the foot of the waterfall
     const a = Math.atan2(WATERFALL.dir[1], WATERFALL.dir[0]) + (random() < 0.5 ? -1 : 1) * between(0.62, 1.75), r = WALL.r + between(-3.5, 0.5), size = between(1.6, 5.5);
-    items.push({ m: matrix(WALL.x + Math.cos(a) * r, WATER_LEVEL - size * 0.22, WALL.z + Math.sin(a) * r, size, random() * 6.28, between(-0.3, 0.3), between(-0.3, 0.3)) });
+    boulders.push({ m: matrix(WALL.x + Math.cos(a) * r, WATER_LEVEL - size * 0.22, WALL.z + Math.sin(a) * r, size, random() * 6.28, between(-0.3, 0.3), between(-0.3, 0.3)) });
   }
   const mossGlow = `diffuseColor.rgb = mix(albedo * vec3(0.5, 0.6, 0.62), vec3(0.04, 0.12, 0.05), smoothstep(0.4, 0.7, noise3(vWorldP * 2.0)));
     vec3 at = fract(vWorldP * 16.0) - 0.5; light = vec3(0.1, 0.8, 0.75) * step(0.985, hash3(floor(vWorldP * 16.0))) * smoothstep(0.35, 0.05, length(at));`;
   scatter(kit.rocks, items, { veins: mossGlow });
+  scatter(kit.boulder, boulders, { veins: mossGlow });
+  scatter(kit.stump, stumps, { veins: mossGlow });
   scatter(kit.log, [[-5.5, -34, 7, 0.7], [6.5, -110, 8, 2.2], [-6, -232, 6, 1.2], [6, -318, 7, 0.9], [-6, -440, 7, 2.0]].map(([dx, z, size, turn]) => {
     const x = pathX(z) + dx;
     return { m: matrix(x, groundHeight(x, z) - 0.25, z, size, turn) };
@@ -353,7 +368,7 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
 // ---------- The great tree ----------
 let blossom;
 {
-  const y = groundHeight(0, CLEARING_Z), { wood, strands, blossoms } = flora.greatTree(GREAT_TREE_SIZE);
+  const y = groundHeight(0, CLEARING_Z), { wood, strands, blossoms } = withSeed(TREE_SEED, () => flora.greatTree(GREAT_TREE_SIZE));
   const tree = new THREE.Mesh(wood, night(new THREE.MeshStandardMaterial({ ...bark, roughness: 0.9, color: 0xd8ccd6 }), {
     // Light runs up inside the wood along its grain, and the curtain of tendrils shines on it from outside.
     veins: `vec2 grain = vMapUv * vec2(0.9, 0.22);
@@ -434,7 +449,7 @@ let blossom;
 // ---------- Floating mountains ----------
 const mountains = [];
 {
-  const rock = rockLook(moss, { tile: 9 }), leaf = kit.pachira.filter(p => /leaves/.test(p.name + p.material.name))[0];
+  const rock = rockLook(stone, moss, { tile: 9 }), leaf = kit.pachira.filter(p => /leaves/.test(p.name + p.material.name))[0];
   const [, bushy, flat] = levelsOf(leaf, canopyLook, 0, { withTop: true });
   const sunlit = { veins: canopyLook.veins + softLight + ' light += diffuseColor.rgb * vec3(0.45, 0.70, 0.70) * (0.35 + 0.65 * clamp(vLocal.y, 0.0, 1.0));' };
   flat.material = night(flat.material.clone(), { ...sunlit, extra: flat.material.userData.extra });
@@ -481,7 +496,7 @@ const mountains = [];
 
 // ---------- The waterfall ----------
 const spray = (() => {
-  const wall = new THREE.Mesh(cliffWall(WALL.r, WATERFALL.dir), rockLook(moss, { tile: 7, sun: 0.75 })), spin = Math.atan2(WATERFALL.dir[1], WATERFALL.dir[0]);
+  const wall = new THREE.Mesh(cliffWall(WALL.r, WATERFALL.dir), rockLook(stone, moss, { tile: 7, sun: 0.75 })), spin = Math.atan2(WATERFALL.dir[1], WATERFALL.dir[0]);
   wall.position.set(WALL.x, 0, WALL.z);
   wall.receiveShadow = true;
   const group = new THREE.Group();

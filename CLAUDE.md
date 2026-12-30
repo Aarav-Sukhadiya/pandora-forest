@@ -61,6 +61,7 @@ Every lit material goes through `night()`, which patches a standard three.js mat
 
 ### Gotchas
 
+- The great tree has its own seed (`TREE_SEED`, through `withSeed()`), so other changes don't reshape it.
 - The layout comes from one seeded random sequence. Adding, removing or reordering any `random()`, `between()` or `pick()` call, or changing a count, moves everything placed after it.
 - `night()` clamps colours and zeroes NaN/Inf pixels because bloom would spread one bad pixel over the whole picture. The raw `ShaderMaterial`s don't have this protection.
 - `keepSmooth()` lowers the resolution when frames are slow and raises it again later, so a blurry picture can be a performance symptom.
@@ -70,4 +71,4 @@ Every lit material goes through `night()`, which patches a standard three.js mat
 
 ## Assets
 
-Models and textures in `assets/` are from Poly Haven (CC0), shrunk for the web. Models are loaded with the Meshopt decoder. Textures are named `<name>-color.webp` and `<name>-normal.webp`, which `surface(name)` expects.
+Models and textures in `assets/` are from Poly Haven (CC0), shrunk for the web: 2K source files, colour kept at 2K, plant normal maps at 1K and roughness at 512, converted with `gltf-transform optimize` (Meshopt + WebP). Poly Haven ships leaf cut-outs as a separate alpha map, which has to be merged into the colour texture first. Textures are named `<name>-color.webp` and `<name>-normal.webp`, which `surface(name)` expects. Models load by the names in `MODEL_NAMES`; `kit[name]` holds their separate meshes.

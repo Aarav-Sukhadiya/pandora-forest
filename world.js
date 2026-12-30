@@ -13,6 +13,14 @@ export const random = () => {          // same layout on every load
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 };
+// Runs 'make' with its own random numbers, so it looks the same whatever else is in the scene.
+export function withSeed(own, make) {
+  const before = seed;
+  seed = own;
+  const made = make();
+  seed = before;
+  return made;
+}
 export const between = (a, b) => a + random() * (b - a);
 export const pick = list => list[Math.floor(random() * list.length)];
 

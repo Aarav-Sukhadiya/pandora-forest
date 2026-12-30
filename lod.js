@@ -23,7 +23,7 @@ export function simplify(geometry, keep) {
   const p = geometry.attributes.position;
   const index = geometry.index ? Uint32Array.from(geometry.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
   const target = Math.max(12, Math.floor(index.length * keep / 3) * 3), points = new Float32Array(p.array);
-  let [out] = MeshoptSimplifier.simplify(index, points, 3, target, 1, ['Prune']);
+  let [out] = MeshoptSimplifier.simplify(index, points, 3, target, 1, ['Permissive', 'Prune']);     // without Permissive, scans full of texture seams collapse to nothing
   if (out.length > target * 1.7) [out] = MeshoptSimplifier.simplifySloppy(index, points, 3, target, null, 1);
   const g = new THREE.BufferGeometry();
   Object.assign(g.attributes, geometry.attributes);

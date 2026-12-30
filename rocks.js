@@ -79,7 +79,7 @@ export function cliffWall(radius, dir) {
 }
 
 // Wet rock with moss, sampled from three sides. Lit softly from behind the viewer by the same sun that lights the planet.
-export function rockLook({ map, normalMap }, { tile = 5, sun = 1 } = {}) {
+export function rockLook({ map, normalMap }, moss, { tile = 5, sun = 1 } = {}) {
   return night(new THREE.MeshStandardMaterial({ roughness: 0.82, vertexColors: true }), {
     veins: `
       vec3 wn = inverseTransformDirection(normal, viewMatrix), w = pow(abs(wn), vec3(4.0)); w /= w.x + w.y + w.z;
@@ -87,6 +87,7 @@ export function rockLook({ map, normalMap }, { tile = 5, sun = 1 } = {}) {
       #define ROCK(t, s) (texture2D(t, q.zy * s).rgb * w.x + texture2D(t, q.xz * s).rgb * w.y + texture2D(t, q.xy * s).rgb * w.z)
       vec3 stone = ROCK(uRock, 1.0) * 0.6 + ROCK(uRock, 0.23) * 0.4;
       vec2 nx = texture2D(uRockN, q.zy).xy * 2.0 - 1.0, ny = texture2D(uRockN, q.xz).xy * 2.0 - 1.0, nz = texture2D(uRockN, q.xy).xy * 2.0 - 1.0;
+      vec3 carpet = ROCK(uMoss, 2.6);
       wn = normalize(wn + (vec3(0.0, nx.y, nx.x) * w.x + vec3(ny.x, 0.0, ny.y) * w.y + vec3(nz.xy, 0.0) * w.z) * 1.1);
       normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
       float shade = vColor.r, grey = dot(stone, vec3(0.33));
@@ -96,16 +97,17 @@ export function rockLook({ map, normalMap }, { tile = 5, sun = 1 } = {}) {
       moss *= smoothstep(0.15, 0.55, tuft + moss * 0.35);
       float drips = smoothstep(0.55, 0.75, noise3(vLocal * vec3(0.9, 0.10, 0.9))) * 0.45;       // green trails running down
       moss = clamp(moss + drips * (1.0 - moss), 0.0, 1.0);
-      stone = mix(vec3(grey), stone, 0.4) * vec3(0.95, 1.0, 1.12) * (0.75 + 0.5 * patches);
-      diffuseColor.rgb = mix(stone, vec3(0.035, 0.12, 0.055) * (0.25 + grey * 1.6 + tuft * tuft * 1.8), moss) * shade * shade * 1.15;
+      stone = mix(vec3(grey), stone, 0.15) * 1.25 * vec3(0.95, 1.0, 1.12) * (0.75 + 0.5 * patches);
+      diffuseColor.rgb = mix(stone, carpet * vec3(0.28, 0.75, 0.42) * (0.55 + tuft), moss) * shade * shade * 1.15;
       float key = max(dot(wn, normalize(vec3(-0.55, 0.45, 0.75))), 0.0);
       light = diffuseColor.rgb * (vec3(0.34, 0.52, 0.80) * key + vec3(0.035, 0.08, 0.11)) * ${sun.toFixed(2)};
       vec3 at = fract(vLocal * 2.2) - 0.5;
       light += vec3(0.10, 0.75, 0.85) * step(0.975, hash3(floor(vLocal * 2.2))) * smoothstep(0.32, 0.05, length(at)) * moss * 0.9;`,
     extra: shader => {
       shader.uniforms.uRock = { value: map };
+      shader.uniforms.uMoss = { value: moss.map };
       shader.uniforms.uRockN = { value: normalMap };
-      shader.fragmentShader = 'uniform sampler2D uRock, uRockN;\n' + shader.fragmentShader;
+      shader.fragmentShader = 'uniform sampler2D uRock, uRockN, uMoss;\n' + shader.fragmentShader;
     },
   });
 }

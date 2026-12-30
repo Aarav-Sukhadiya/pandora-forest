@@ -205,8 +205,8 @@ export function greatTree(scale) {
     if (level < 2 || random() < 0.7) fork(curve.getPointAt(between(0.45, 0.75)), d, 0.40);
     if (level === 0) fork(curve.getPointAt(between(0.6, 0.85)), d, 0.42);
   }
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12 * TAU + between(-0.15, 0.15), up = i % 3 === 0 ? between(0.75, 1.0) : between(0.25, 0.65);
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * TAU * 3 + between(-0.15, 0.15), up = i % 5 === 0 ? between(1.5, 2.2) : i % 3 === 0 ? between(0.75, 1.0) : between(0.25, 0.65);
     grow(V(Math.cos(a) * 0.9, between(8.4, 10), Math.sin(a) * 0.9), V(Math.cos(a), up, Math.sin(a)), between(0.5, 0.68), 0);
   }
   const geometry = mergeGeometries(wood).scale(scale, scale, scale), uv = geometry.attributes.uv;
