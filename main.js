@@ -41,10 +41,38 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.08, 2000);
 
 // ---------- Files ----------
-const textures = new THREE.TextureLoader().setPath('assets/');
-const models = new GLTFLoader().setPath('assets/').setMeshoptDecoder(MeshoptDecoder);
+const textures = new THREE.TextureLoader(), models = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// Downloads are DOWNLOADS of the loading screen's progress; building the scene is the rest.
+const DOWNLOADS = 0.8, arrived = [];
+async function download(name, tries = 3) {
+  const mine = arrived.length;
+  arrived.push(0);
+  const count = part => { arrived[mine] = Math.max(arrived[mine], part); loading.show(arrived.reduce((a, b) => a + b) / arrived.length * DOWNLOADS, 'Gathering plants and stones…'); };
+  for (;;) try {
+    const answer = await fetch('assets/' + name);
+    if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+    const size = +answer.headers.get('content-length') || 1e6, reader = answer.body.getReader(), parts = [];
+    for (let got = 0; ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      count(Math.min((got += value.length) / size, 0.98));
+    }
+    count(1);
+    return new Blob(parts);
+  } catch (e) {
+    if (!--tries) throw Object.assign(e, { download: true });
+    await new Promise(r => setTimeout(r, 800));
+  }
+}
+// Building keeps the page busy, so give the loading screen a chance to be drawn before each part.
+async function building(part, message) {
+  loading.show(DOWNLOADS + (1 - DOWNLOADS) * part, message);
+  await new Promise(r => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 100); });     // hidden tabs get no animation frames
+}
 async function texture(name, color) {
-  const t = await textures.loadAsync(name);
+  const url = URL.createObjectURL(await download(name)), t = await textures.loadAsync(url);
+  URL.revokeObjectURL(url);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 16;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -57,7 +85,7 @@ async function surface(name) {
 const MODEL_NAMES = ['fern', 'calathea', 'anthurium', 'broadleaf', 'nettle', 'pachira', 'rocks', 'log', 'periwinkle', 'thicket', 'shrub', 'boulder', 'stump'];
 const [soil, bark, stone, moss, ...loaded] = await Promise.all([
   surface('forrest_ground_01'), surface('tree_bark_03'), surface('cliff_side'), surface('forest_leaves_02'),
-  ...MODEL_NAMES.map(n => models.loadAsync(n + '.glb').then(g => g.scene)),
+  ...MODEL_NAMES.map(n => download(n + '.glb').then(b => b.arrayBuffer()).then(b => models.parseAsync(b, '')).then(g => g.scene)),
 ]);
 
 // Splits a model into its separate meshes, each centred on the ground, longest side = 1.
@@ -158,6 +186,7 @@ const color = (hex, power = 1) => new THREE.Color(hex).multiplyScalar(power);
 const lights = [];
 
 // ---------- Giant trees ----------
+await building(0.1, 'Growing the trees…');
 // Moonlight shines through the leaves and catches their edges.
 const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0.75);
   float through = pow(max(dot(normalize(vWorldP - cameraPosition), uMoon), 0.0), 3.0);
@@ -375,6 +404,7 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
 }
 
 // ---------- The great tree ----------
+await building(0.55, 'Hanging lights in the great tree…');
 let blossom;
 {
   const y = groundHeight(0, CLEARING_Z), { wood, strands, blossoms } = withSeed(TREE_SEED, () => flora.greatTree(GREAT_TREE_SIZE));
@@ -504,6 +534,7 @@ const mountains = [];
 }
 
 // ---------- The waterfall ----------
+await building(0.7, 'Filling the rivers…');
 const spray = (() => {
   const wall = new THREE.Mesh(cliffWall(WALL.r, WATERFALL.dir), rockLook(stone, moss, { tile: 7, sun: 0.75 })), spin = Math.atan2(WATERFALL.dir[1], WATERFALL.dir[0]);
   wall.position.set(WALL.x, 0, WALL.z);
@@ -697,6 +728,7 @@ function showStats(ms) {
   stats.textContent = `${(1000 / pace).toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}  ${(renderer.info.render.triangles / 1e6).toFixed(2)}M triangles  ${renderer.info.render.calls} draws`;
   renderer.info.reset();
 }
+await building(0.85, 'Lighting the forest…');
 await renderer.compileAsync(scene, camera);
 renderer.setAnimationLoop(frame);
-document.getElementById('loading').classList.add('done');
+setTimeout(loading.done, 300);       // the first frames are slow; let them pass unseen

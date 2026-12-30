@@ -7,9 +7,27 @@
 <style>
   body { margin: 0; height: 3000vh; background: #040b18; }
   canvas { position: fixed; inset: 0; display: block; }
-  #loading { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: 2rem; text-align: center;
-             background: #040b18; color: #cfe9ee; font: 1.1rem/1.5 system-ui, sans-serif; transition: opacity 1.2s; }
+  #loading { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; box-sizing: border-box; text-align: center;
+             background: radial-gradient(circle at 50% 38%, #0b2440, #040b18 65%); color: #cfe9ee; font: 1rem/1.5 system-ui, sans-serif; transition: opacity 1.6s; }
   #loading.done { opacity: 0; pointer-events: none; }
+  #loading svg { width: min(78vw, 52vh, 460px); overflow: visible; filter: drop-shadow(0 0 7px #a050ff99); }
+  #loading path { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .5s ease-out, opacity .3s; }
+  #loading .wood { stroke: #b58ad0; stroke-width: 1.7; }
+  #loading .thread { stroke: #ff8fe0; stroke-width: 1.1; }
+  #loading .blue { stroke: #6fd6ff; }
+  #loading h1 { margin: 1.6rem 0 .2rem; font-size: 1.5rem; font-weight: 300; letter-spacing: .14em; }
+  #loading p { margin: .15rem 0; max-width: 30rem; }
+  #loading .number { font-variant-numeric: tabular-nums; color: #7fe6ff; }
+  #loading .hint { margin-top: 1.4rem; color: #8fb0bd; font-size: .9rem; }
+  #loading button { margin-top: 1rem; padding: .6rem 1.4rem; border: 1px solid #7fe6ff; border-radius: 2rem; background: none; color: inherit; font: inherit; cursor: pointer; }
+  #loading button:hover, #loading button:focus-visible { background: #7fe6ff26; }
+  #loading.failed .number, #loading.failed .hint, #loading [hidden] { display: none; }
+  #loading.failed svg { opacity: .35; }
+  /* Only opacity moves, so it keeps breathing while the forest is being built. */
+  #loading svg { animation: breathe 3.2s ease-in-out infinite; }
+  #loading.failed svg { animation: none; }
+  @keyframes breathe { 50% { opacity: .72; } }
+  @media (prefers-reduced-motion: reduce) { #loading svg { animation: none; } #loading path { transition: none; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -20,11 +38,15 @@
 </script>
 </head>
 <body>
-<div id="loading">Loading…</div>
-<script>
-  if (location.protocol === 'file:')
-    document.getElementById('loading').textContent = 'Run ./start.sh in this folder to open the scene. Browsers block 3D models in double-clicked files.';
-</script>
-<script type="module" src="main.js"></script>
+<div id="loading">
+  <svg viewBox="-110 -190 220 205" aria-hidden="true"></svg>
+  <h1>Pandora forest</h1>
+  <p class="number" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">0%</p>
+  <p class="text" role="status">Waking the forest…</p>
+  <p class="hint">Scroll to walk. Linger where it's beautiful.</p>
+  <button hidden>Try again</button>
+</div>
+<script src="loading.js"></script>
+<script type="module" src="main.js" onerror="loading.fail('Some of the forest didn\'t arrive. Check your connection and try again.')"></script>
 </body>
 </html>
