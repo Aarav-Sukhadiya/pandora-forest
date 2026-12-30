@@ -93,6 +93,33 @@ export function giantMushroom(detail = 1) {           // 1 unit tall, leans towa
     }).rotateZ(-0.12).translate(lean, 1, 0),
   ]);
 }
+// How far two giant mushrooms { x, z, size, turn } reach into each other (above 0 = overlapping), and the direction between them.
+export function giantOverlap(a, b) {
+  const [low, tall] = a.size < b.size ? [a, b] : [b, a];
+  const cap = g => [g.x + Math.cos(g.turn) * 0.2 * g.size, g.z - Math.sin(g.turn) * 0.2 * g.size];
+  const under = low.size * 1.35 < tall.size * 0.85;       // a small one fits below a tall one's cap, but not in its stem
+  const [ax, az] = cap(low), [bx, bz] = under ? [tall.x, tall.z] : cap(tall);
+  const dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz) || 1e-3, need = low.size * 0.43 + (under ? tall.size * 0.18 : tall.size * 0.43) + 0.5;
+  return { low, tall, by: need - d, dx: dx / d, dz: dz / d };
+}
+// Pushes giant mushrooms apart until none overlap, and drops any that still don't fit. 'keep' holds each one in its allowed area.
+export function spreadGiants(list, keep = () => {}) {
+  for (let round = 0; round < 200; round++) {
+    let moved = false;
+    for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
+      const { low, tall, by, dx, dz } = giantOverlap(list[i], list[j]);
+      if (by <= 0) continue;
+      const push = by * 0.5 + 0.01;
+      low.x -= dx * push; low.z -= dz * push; tall.x += dx * push; tall.z += dz * push;
+      keep(low); keep(tall);
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  const fits = [];
+  for (const g of [...list].sort((a, b) => b.size - a.size)) if (fits.every(o => giantOverlap(g, o).by <= 0.02)) fits.push(g);
+  return fits;
+}
 export function lilyPad() {
   const g = new THREE.RingGeometry(0.02, 1, 36, 5, 0.2, TAU - 0.4).rotateX(-Math.PI / 2), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, 0.1 * Math.hypot(p.getX(i), p.getZ(i)) ** 8);

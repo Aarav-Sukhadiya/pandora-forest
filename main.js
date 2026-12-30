@@ -327,25 +327,32 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
     }
     instanced(kind.shape, kind.look, items);
   }
-  // Giant mushrooms that lean over the path.
-  const giants = [];
+  // Giant mushrooms that lean over the path. They stand far enough apart for their wide caps.
+  let giants = [];
   for (let i = 0; i < 22; i++) {
-    const big = i < 14, side = i % 2 ? 1 : -1, z = HOLLOW.z - 8 - (big ? i * 2.7 : between(0, 36)) + between(-0.8, 0.8);
+    const big = i < 14, side = i % 2 ? 1 : -1, z = HOLLOW.z - 8 - (big ? i * 4.8 : between(0, 36)) + between(-0.8, 0.8);
     const size = big ? between(7.5, 12) : between(2.2, 4), x = pathX(z) + side * (big ? between(4.2, 6.5) : between(4, 9)), c = pick([TEAL, VIOLET, BLUE, TEAL, PINK]);
-    giants.push({ m: matrix(x, groundHeight(x, z) - 0.1, z, size, (side > 0 ? Math.PI : 0) + between(-0.4, 0.4)), glow: color(c, between(0.7, 1)) });
-    lights.push({ x: x - side * size * 0.2, z, reach: size * 0.75, c: color(c, 0.32) });
+    const giant = { x, z, size, side, turn: (side > 0 ? Math.PI : 0) + between(-0.4, 0.4), glow: color(c, between(0.7, 1)), c };
+    if (i < 9 || !big) giants.push(giant);
   }
-  instanced(flora.giantMushroom(), look(0x24343c, 0.75, { sway: 0.012, reach: 180 }), giants, { reach: 180, steps: [[4, 1], [10, 0.35], [0, 0.1]] });
+  giants = flora.spreadGiants(giants, g => {       // beside the path, and clear of the giant trees
+    g.z = THREE.MathUtils.clamp(g.z, HOLLOW.z - 50, HOLLOW.z - 5);
+    g.x = pathX(g.z) + g.side * THREE.MathUtils.clamp((g.x - pathX(g.z)) * g.side, 4.2, 10.5);
+  });
+  for (const { x, z, size, side, c } of giants) lights.push({ x: x - side * size * 0.2, z, reach: size * 0.75, c: color(c, 0.32) });
+  const stand = (list, sink) => list.map(({ x, z, size, turn, glow }) => ({ m: matrix(x, groundHeight(x, z) - sink, z, size, turn), glow }));
+  instanced(flora.giantMushroom(), look(0x24343c, 0.75, { sway: 0.012, reach: 180 }), stand(giants, 0.1), { reach: 180, steps: [[4, 1], [10, 0.35], [0, 0.1]] });
   // Even bigger ones light up the valley below the overlook.
-  const valley = [];
+  let valley = [];
   for (let i = 0; i < 110; i++) {
     const a = between(-0.75, 0.6), d = between(62, 140), [dx, dz] = OVERLOOK.dir, size = between(8, 17), c = pick([TEAL, TEAL, BLUE, VIOLET, PINK]);
     const x = OVERLOOK.x + (dx * Math.cos(a) - dz * Math.sin(a)) * d, z = OVERLOOK.z + (dx * Math.sin(a) + dz * Math.cos(a)) * d;
     if (cliff(x, z) < 0.95) continue;
-    valley.push({ m: matrix(x, groundHeight(x, z) - 0.3, z, size, random() * 6.28), glow: color(c, between(1.2, 2.2)) });
-    lights.push({ x, z, reach: size * 1.1, c: color(c, 1.2) });
+    valley.push({ x, z, size, turn: random() * 6.28, glow: color(c, between(1.2, 2.2)), c });
   }
-  instanced(flora.giantMushroom(0.6), look(0x24343c, 0.9, { sway: 0.006, reach: 180 }), valley, { reach: 180, shadows: false, steps: [[3, 1], [0, 0.3]] });
+  valley = flora.spreadGiants(valley).filter(g => cliff(g.x, g.z) >= 0.95);
+  for (const { x, z, size, c } of valley) lights.push({ x, z, reach: size * 1.1, c: color(c, 1.2) });
+  instanced(flora.giantMushroom(0.6), look(0x24343c, 0.9, { sway: 0.006, reach: 180 }), stand(valley, 0.3), { reach: 180, shadows: false, steps: [[3, 1], [0, 0.3]] });
   lights.push({ ...POOLS[1], reach: 34, c: color(BLUE, 0.6) });      // the waterfall lights its surroundings
   const pads = [];
   for (let i = 0; i < 26; i++) {
