@@ -6,6 +6,7 @@ export const PATH_LENGTH = 475;
 export const START_Z = 10, END_Z = START_Z - PATH_LENGTH;
 export const CLEARING_Z = END_Z - 62;  // where the great glowing tree stands
 export const CLEARING_SIZE = 75;
+export const WALK_END = CLEARING_Z + 27;                // past END_Z the walk goes on, in under the great tree
 export const EYE = 1.75;               // camera height
 
 let seed = 11;
@@ -21,6 +22,7 @@ export function withSeed(own, make) {
   seed = before;
   return made;
 }
+export const continueFrom = value => { seed = value; };      // picks the sequence up at a known point
 export const between = (a, b) => a + random() * (b - a);
 export const pick = list => list[Math.floor(random() * list.length)];
 
@@ -49,8 +51,9 @@ export const STOPS = [
   stop(POOL, 20, 4.5),
   { z: HOLLOW.z, reach: 14, look: new THREE.Vector3(pathX(-195), 8, -195) },
   stop(WATERFALL, 40, 14),
-  stop(OVERLOOK, 100, 8),
-  { z: END_Z, reach: 14, look: new THREE.Vector3(0, 24, CLEARING_Z) },
+  stop(OVERLOOK, 100, 0),
+  { z: END_Z, reach: 14, look: new THREE.Vector3(0, 33, CLEARING_Z) },
+  { z: WALK_END, reach: 14, look: new THREE.Vector3(0, 21, CLEARING_Z) },
 ];
 
 export const WATER_LEVEL = -0.7;
@@ -64,6 +67,8 @@ export function cliff(x, z) {          // 0 = forest floor, 1 = valley
   const left = pathX(z) - x, end = OVERLOOK.z - 50 - THREE.MathUtils.clamp((left - 16) * 0.9, 0, 75);   // widens away from the path
   return smoothstep(left, 3, 10) * smoothstep(z, end - 30, end) * (1 - smoothstep(z, OVERLOOK.z + 9, OVERLOOK.z + 34));
 }
+// The lake below the floating islands. From the overlook it mirrors the planet.
+export const LAKE = { x: OVERLOOK.x - 72, z: OVERLOOK.z - 92, y: -36, r: 36 };
 export const inWater = (x, z, extra = 0) => POOLS.some(p => Math.hypot(x - p.x, z - p.z) < p.r + extra);
 // True where a giant tree would stand in front of something worth seeing.
 export function blocksView(x, z) {

@@ -27,7 +27,7 @@ It must be served over HTTP (`file://` blocks the models) and needs internet: th
 - `moments.js`: what happens when you linger at a landmark: a hush, then one shared heartbeat, rings of light, gathering creatures and a passing flock. It drives `uMoment`, `uHush`, `uKind` and `uRoute` in `glow.js`; the creatures' shapes are in `life.js` (`makeGuests`, `makeFlock`, `makeMoonbow`). `?calm` turns it off, and reduced motion skips it.
 - `main.js`: count and exposure settings at the top, then asset loading, placement of everything section by section, post-processing, and the scroll/animation loop.
 
-The walk runs toward **negative z**, from `START_Z` to `END_Z`; the great tree is at `CLEARING_Z`. The page's scroll length is the `3000vh` body height in `index.html`.
+The walk runs toward **negative z**, from `START_Z` past `END_Z`, where the great tree is first seen whole, to `WALK_END` close to its roots; the tree is at `CLEARING_Z`. On that last stretch (`under` in `main.js`) the lens widens, the eye sinks and the gaze tilts up. The page's scroll length is the `3400vh` body height in `index.html`.
 
 ### Viewpoints
 
@@ -51,6 +51,7 @@ Every lit material goes through `night()`, which patches a standard three.js mat
 - Items are `{ m: Matrix4, glow?: Color }`. `instanced()` (shapes made in code) and `scatter()` (loaded models, spread over `kit[name]`) turn them into `Field`s.
 - A `Field` has one `InstancedMesh` per level of detail and refills them as the camera moves (`refreshFields()`, a few fields per frame). Level distances are multiplied by the instance's size unless `absolute`. Models go full → simplified → card, a picture on crossed planes.
 - Large single objects go in `far`, which hides them beyond `FAR_VIEW`.
+- The valley under the overlook is `valleyForest()`: only domes of leaf clusters, kept low towards `LAKE` so the water stays in view, with a few giant mushrooms. The lake sits where it mirrors the planet from the overlook.
 - The canopy dominates the triangle count (about 90 leaf clusters per tree), so be careful with its `near`/`middle` distances.
 - In flora geometry, the vertex `color` attribute is glow strength, not colour. The hue comes from the instance's `glow`.
 - Plants don't use real lights. They push to `lights`, which the Ground section bakes into the ground's vertex colours, so anything that adds to `lights` must run before that section.

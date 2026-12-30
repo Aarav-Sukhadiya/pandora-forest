@@ -130,7 +130,7 @@ export function makeGuests(count) {
       float up = fract(a.x + when * 0.016); at = vec3(mid.x + (a.y - 0.5) * 95.0, -14.0 + up * 52.0, mid.y + (a.z - 0.5) * 70.0) + vec3(sin(T + a.w), 0.0, cos(T * 0.8 + a.w)) * 4.0;
       big = 8.0 * smoothstep(0.0, 0.2, up) * smoothstep(1.0, 0.7, up);
     } else {
-      float arm = floor(a.y * 3.0) * 2.094; r = 24.0 + 26.0 * a.x; angle = arm + a.x * 4.2 - T * 0.7; at = vec3(mid.x + cos(angle) * r, 7.0 + 24.0 * a.x + b.y * 1.5 + sin(angle * 2.0 + T) * 2.0, mid.y + sin(angle) * r); big = 4.0;
+      float arm = floor(a.y * 3.0) * 2.094; r = 17.0 + 48.0 * a.x; angle = arm + a.x * 4.2 - T * 0.5; at = vec3(mid.x + cos(angle) * r, 9.0 + 34.0 * a.x + b.y * 1.5 + sin(angle * 2.0 + T) * 2.0, mid.y + sin(angle) * r); big = 4.0;
     }
     float here = smoothstep(3.0 + 3.0 * a.z, 8.0 + 4.0 * a.z, when) * uMoment.z;
     at += vec3(sin(a.w * 7.0), 0.25 + 0.5 * a.y, cos(a.w * 5.0)) * (1.0 - here) * 22.0 * max(1.0, big * 0.4);

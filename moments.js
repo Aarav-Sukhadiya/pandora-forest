@@ -2,7 +2,7 @@
 // First a hush (the wind drops, lights dim), then plants share one heartbeat, rings of light run out
 // from the middle, creatures gather and a flock passes. It all dissolves when you walk on.
 import * as THREE from 'three';
-import { CLEARING_Z, END_Z, HOLLOW, OVERLOOK, pathX, POOL, POOLS, WALL, WATERFALL, WATER_LEVEL, withSeed } from './world.js';
+import { CLEARING_Z, END_Z, HOLLOW, OVERLOOK, POOL, POOLS, WALK_END, WALL, WATERFALL, WATER_LEVEL, withSeed } from './world.js';
 import { shared } from './glow.js';
 import * as life from './life.js';
 
@@ -23,8 +23,10 @@ const MOMENTS = [
   { kind: 1, z: HOLLOW.z, center: [HOLLOW.x, HOLLOW.z], route: null },
   { kind: 2, z: WATERFALL.z, center: [POOLS[1].x, POOLS[1].z], route: [v(WALL.x + wx * 50 - wz * 30, 44, WALL.z + wz * 50 + wx * 30), v(WALL.x, 30, WALL.z), v(WATERFALL.x - wx * 30, 26, WATERFALL.z - wz * 30)] },
   { kind: 3, z: OVERLOOK.z, center: OVERLOOK.at(70), route: pastPlanet(OVERLOOK.x, OVERLOOK.z, 75, 75, 34) },
-  { kind: 4, z: END_Z, center: [0, CLEARING_Z], route: pastPlanet(pathX(END_Z), END_Z, 85, 80, 16) },
+  { kind: 4, z: END_Z, end: WALK_END, center: [0, CLEARING_Z], route: [v(-75, 34, CLEARING_Z + 34), v(0, 19, CLEARING_Z + 14), v(75, 40, CLEARING_Z + 22)] },
 ];
+
+const away = (m, z) => Math.max(z - m.z, (m.end ?? m.z) - z, 0);      // the great tree's moment lasts all the way in
 
 export function makeMoments(scene) {
   const guests = withSeed(5, () => life.makeGuests(420)), flock = withSeed(6, () => life.makeFlock(17)), bow = life.makeMoonbow(15);
@@ -38,7 +40,7 @@ export function makeMoments(scene) {
   return {
     hush: 0, power: 0, extras,
     update(z, seconds) {
-      const here = MOMENTS.find(m => Math.abs(z - m.z) < CLOSE);
+      const here = MOMENTS.find(m => away(m, z) < CLOSE);
       if (!now) {
         waited = here ? waited + seconds : 0;
         if (waited > PATIENCE) {
@@ -49,7 +51,7 @@ export function makeMoments(scene) {
       }
       if (now) {
         when += seconds;
-        const staying = Math.abs(z - now.z) < LEFT;
+        const staying = away(now, z) < LEFT;
         linger = THREE.MathUtils.clamp(linger + seconds / (staying ? 2 : -3.5), 0, 1);
         if (!linger) { now = null; waited = 0; }
       }

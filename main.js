@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { between, blocksView, CLEARING_SIZE, CLEARING_Z, cliff, END_Z, EYE, foreground, groundHeight, HOLLOW, inWall, inWater, noise, OVERLOOK, PATH_LENGTH, pathGLSL, pathX, pick, POOLS, random, START_Z, STOPS, WALL, WATER_LEVEL, WATERFALL, withSeed } from './world.js';
+import { between, blocksView, continueFrom, CLEARING_SIZE, CLEARING_Z, cliff, END_Z, EYE, foreground, groundHeight, HOLLOW, inWall, inWater, LAKE, noise, OVERLOOK, PATH_LENGTH, pathGLSL, pathX, pick, POOLS, random, START_Z, STOPS, WALK_END, WALL, WATER_LEVEL, WATERFALL, withSeed } from './world.js';
 import { makeSky, makeWater, night, shared } from './glow.js';
 import * as flora from './flora.js';
 import { drawAgain, drawOnce, Field, makeCard, simplify, solid } from './lod.js';
@@ -15,8 +15,8 @@ import { makeMoments } from './moments.js';
 
 // ---------- Settings ----------
 const GIANT_TREES = 150;
-const VALLEY_TREES = 17;            // below the cliff
-const GREAT_TREE_SIZE = 2.5;
+const VALLEY_TREES = 700;           // treetops below the overlook, at most
+const GREAT_TREE_SIZE = 5;
 const TREE_SEED = 101;               // another number grows another great tree
 const FERNS = 2600;
 const BROAD_PLANTS = 2100;
@@ -215,12 +215,7 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
     if (z < END_Z + 15 && Math.abs(x) < 24 + (END_Z + 15 - z) * 0.55) continue;
     plant(x, z, size);
   }
-  // Treetops down in the valley, seen from the overlook.
-  for (let i = 0; i < VALLEY_TREES; i++) {
-    const a = between(-0.7, 0.6), d = between(38, 125), [dx, dz] = OVERLOOK.dir;
-    const x = OVERLOOK.x + (dx * Math.cos(a) - dz * Math.sin(a)) * d, z = OVERLOOK.z + (dx * Math.sin(a) + dz * Math.cos(a)) * d;
-    if (cliff(x, z) > 0.95) plant(x, z, between(0.8, 1.2));
-  }
+  continueFrom(1592533964);           // the layout after this was tuned for this point of the sequence
   function plant(x, z, size) {
     placed.push({ x, z, size });
     const k = placed.length % shapes.length, m = matrix(x, groundHeight(x, z) - 0.2, z, [size, between(0.8, 1.1), size], random() * 6.28);
@@ -381,9 +376,13 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
     if (cliff(x, z) < 0.95) continue;
     valley.push({ x, z, size, turn: random() * 6.28, glow: color(c, between(1.2, 2.2)), c });
   }
-  valley = flora.spreadGiants(valley).filter(g => cliff(g.x, g.z) >= 0.95);
+  valley = flora.spreadGiants(valley).filter(g => cliff(g.x, g.z) >= 0.95 && Math.hypot(g.x - LAKE.x, g.z - LAKE.z) > LAKE.r + 2 && Math.hypot(g.x - OVERLOOK.x, g.z - OVERLOOK.z) > 84);
+  // Only a few, far apart: the valley belongs to the trees.
+  valley = valley.sort((a, b) => b.size - a.size).reduce((few, g) => few.length < 7 && few.every(o => Math.hypot(o.x - g.x, o.z - g.z) > 32) ? [...few, g] : few, []);
   for (const { x, z, size, c } of valley) lights.push({ x, z, reach: size * 1.1, c: color(c, 1.2) });
   instanced(flora.giantMushroom(0.6), look(0x24343c, 0.9, { sway: 0.006, reach: 180 }), stand(valley, 0.3), { reach: 180, shadows: false, steps: [[3, 1], [0, 0.3]] });
+  withSeed(77, () => valleyForest(valley));
+  lights.push({ x: LAKE.x, z: LAKE.z, reach: LAKE.r + 16, c: color(TEAL, 0.8) });
   lights.push({ ...POOLS[1], reach: 34, c: color(BLUE, 0.6) });      // the waterfall lights its surroundings
   const pads = [];
   for (let i = 0; i < 26; i++) {
@@ -403,6 +402,37 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
   instanced(flora.glowGrass(64, 0.006), look(0x1c4a3a, 1.5, { sway: 0.28, reach: 85 }), grass, { shadows: false, reach: 85, steps: [[7, 1], [20, flora.glowGrass(26, 0.013)], [0, flora.glowGrass(9, 0.03)]] });
 }
 
+// ---------- The forest in the valley, seen from above ----------
+// Only treetops: domes of small leaf clusters, so they look far away and there can be many. Some glow.
+function valleyForest(mushrooms) {
+  const crowns = [], clusters = [];
+  for (let tries = 0; crowns.length < VALLEY_TREES && tries < 26000; tries++) {
+    const left = 12 + 118 * random(), z = OVERLOOK.z + between(-215, 14), x = pathX(z) - left, s = random() < 0.2 ? between(8, 11) : between(4.5, 8), depth = cliff(x, z);
+    // Down the slopes, and on over the high ground behind, clear of the path and the great tree.
+    if (depth < 0.12 && (left < 30 || z > OVERLOOK.z || inClearing(x, z, 28)) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + s * 0.35 && groundHeight(x, z) < LAKE.y + 2) continue;
+    if (crowns.some(c => Math.hypot(c.x - x, c.z - z) < (c.s + s) * (depth > 0.02 && depth < 0.98 ? 0.3 : 0.52)) || mushrooms.some(g => Math.hypot(g.x - x, g.z - z) < g.size * 0.36 + s * 0.8)) continue;
+    // Low enough to look over: lowest between the overlook and the lake.
+    const dx = x - OVERLOOK.x, dz = z - OVERLOOK.z, d = Math.hypot(dx, dz), lx = LAKE.x - OVERLOOK.x, lz = LAKE.z - OVERLOOK.z;
+    const off = Math.acos(THREE.MathUtils.clamp((dx * lx + dz * lz) / (d * Math.hypot(lx, lz)), -1, 1)), ground = groundHeight(x, z);
+    let roof = -d * THREE.MathUtils.lerp(0.44, 0.24 + 0.4 * (1 - THREE.MathUtils.smoothstep(d, 25, 60)), THREE.MathUtils.smoothstep(off, 0.3, 0.6)) - 1;
+    for (const g of mushrooms) if (Math.hypot(g.x - x, g.z - z) < g.size * 0.5 + s + 5) roof = Math.min(roof, groundHeight(g.x, g.z) + g.size * 0.8);     // their caps stand clear
+    const tall = depth < 0.95 ? between(3, 8) : between(9, 20) + s * 0.6 + 5 * noise(x * 0.04, z * 0.04, 2);
+    crowns.push({ x, z, s, y: Math.max(Math.min(ground + tall, roof - s * 0.6), ground + (depth < 0.95 ? s * 0.3 : 0.5)) });
+  }
+  for (const { x, y, z, s } of crowns) {
+    const shining = random() < 0.09, glow = color(pick([TEAL, TEAL, GREEN, VIOLET]), shining ? between(0.5, 1) : 0.03), count = Math.round(10 + s * 2);
+    for (let i = 0; i < count; i++) {
+      const up = 1 - (i + 0.5) / count * 1.25, r = Math.sqrt(Math.max(0, 1 - up * up)) * s * between(0.75, 1), a = i * 2.39996 + s * 9;
+      clusters.push({ m: matrix(x + Math.cos(a) * r, y + up * s * 0.85 + between(-0.3, 0.3), z + Math.sin(a) * r, s * between(0.42, 0.62), random() * 6.28, between(-0.4, 0.4), between(-0.4, 0.4)), glow });
+    }
+  }
+  const leaves = kit.pachira.filter(p => /leaves/.test(p.name + p.material.name)).slice(0, 2).map(p => ({ ...p, material: p.material.clone() }));
+  scatter(leaves, clusters, { sway: 0.02, veins: canopyLook.veins + `
+    float tops = clamp(vLocal.y, 0.0, 1.0);
+    light += diffuseColor.rgb * vec3(1.3, 2.3, 2.5) * (0.10 + 0.90 * tops) + vGlow * (0.12 + dot(albedo, vec3(3.0))) * (0.25 + 0.75 * tops);` },
+    { reach: TREE_VIEW, shadows: false, near: 3, middle: 12, withTop: true });
+}
+
 // ---------- The great tree ----------
 await building(0.55, 'Hanging lights in the great tree…');
 let blossom;
@@ -420,7 +450,7 @@ let blossom;
   }));
   tree.castShadow = tree.receiveShadow = true;
   tree.position.set(0, y, CLEARING_Z);
-  const curtain = flora.makeStrands(strands, 0x6a3dff, 0xff9ae6);
+  const curtain = flora.makeStrands(strands, 0x5f37e6, 0xe68acf);
   blossom = flora.makeBlossoms(blossoms, 0xffb0f0, 0x7a48ff);
   curtain.position.copy(tree.position);
   blossom.mesh.position.copy(tree.position);
@@ -568,11 +598,17 @@ POOLS.forEach(({ x, z, r }, i) => {
   scene.add(water);
 });
 
+{
+  const lake = makeWater(LAKE.r, 0.02);
+  lake.position.set(LAKE.x, LAKE.y, LAKE.z);
+  scene.add(lake);
+}
+
 // ---------- Floating seeds and sparks ----------
 scene.add(flora.makeSeeds(Array.from({ length: SEEDS }, (_, i) => {
   if (i < SEEDS * 0.45) {                              // many of them around the great tree
-    const a = random() * 6.28, r = between(14, 55);
-    return [Math.cos(a) * r, between(1, 20), CLEARING_Z + Math.sin(a) * r, between(0.13, 0.26)];
+    const a = random() * 6.28, r = between(18, 62);
+    return [Math.cos(a) * r, between(1, 42), CLEARING_Z + Math.sin(a) * r, between(0.13, 0.26)];
   }
   const z = between(-PATH_LENGTH, 2);
   return [pathX(z) + between(-6, 6), between(1.4, 6), z, between(0.09, 0.2)];
@@ -591,7 +627,7 @@ scene.add(sparks);
   scene.add(
     life.makeMoths(beside(420, 1.2, 9, 0.5, 2.6)),
     life.makeSpinners(beside(170, 1.8, 11, 0.2, 0.6)),
-    life.makeFlyers([...ring(vx, 20, vz, 38, 14, 4.5), ...ring(0, 40, CLEARING_Z - 10, 62, 14, 5), ...ring(px, 44, pz, 34, 6, 5)]),
+    life.makeFlyers([...ring(vx, 20, vz, 38, 14, 4.5), ...ring(0, 62, CLEARING_Z, 88, 14, 5), ...ring(px, 44, pz, 34, 6, 5)]),
     life.makePetals(420),
     life.makeMistBanks(30),
     life.makeShafts(beside(110, 4, 26, 0, 0).filter(([x, , z]) => !blocksView(x, z) && z > -230 || z < -380).map(([x, , z]) => [x, z])),
@@ -606,11 +642,13 @@ composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.32, 0.7, 0.75));
 composer.addPass(new OutputPass());
 
+let under = 0;                         // 0..1: how far in under the great tree you are
+const lens = () => (camera.aspect < 1 ? 74 : 60) + 17 * under;     // wider under the tree, which makes it tower
 const SHARPEST = Math.min(devicePixelRatio, 2);
 let sharpness = SHARPEST;
 function resize() {
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = camera.aspect < 1 ? 74 : 60;
+  camera.fov = lens();
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(sharpness);
   renderer.setSize(innerWidth, innerHeight);
@@ -651,7 +689,7 @@ const ahead = new THREE.Vector3(), view = new THREE.Vector3(), facing = new THRE
 const SLOWDOWN = 6;                    // at a stop you move 1 + this many times slower
 const nearness = (z, s, reach) => 1 - THREE.MathUtils.smoothstep(Math.abs(z - s.z), 0, reach);
 const walked = [0];                    // scrolling needed to reach each half unit of the path
-for (let i = 1; i <= PATH_LENGTH * 2; i++)
+for (let i = 1; i <= (START_Z - WALK_END) * 2; i++)
   walked.push(walked[i - 1] + 1 + SLOWDOWN * STOPS.reduce((sum, s) => sum + nearness(START_Z - i / 2, s, s.reach), 0));
 function zAt(amount) {
   const target = amount * walked.at(-1);
@@ -683,7 +721,9 @@ function frame(ms) {
   progress += (scrollAmount() - progress) * (still ? 1 : 1 - Math.exp(-step / 260));
 
   const z = zAt(progress), x = pathX(z), az = z - 13;
-  camera.position.set(x, EYE, z);      // level on purpose: following every bump of the ground feels like bobbing
+  const deeper = THREE.MathUtils.smoothstep(END_Z - z, 0, END_Z - WALK_END);
+  if (deeper !== under) { under = deeper; camera.fov = lens(); camera.updateProjectionMatrix(); }
+  camera.position.set(x, EYE - 0.5 * under, z);      // level on purpose: following every bump of the ground feels like bobbing
   ahead.set(pathX(az) - x, 1.25, az - z).normalize();
   for (const s of STOPS) {             // turn towards the view, starting a little before the stop
     const near = nearness(z, s, s.reach * 1.6);

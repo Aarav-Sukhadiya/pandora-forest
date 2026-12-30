@@ -181,24 +181,24 @@ export function greatTree(scale) {
   const wood = [], strands = [], blossoms = [];
   const front = a => Math.abs(Math.atan2(Math.sin(a - TAU / 4), Math.cos(a - TAU / 4)));      // angle away from the path, which arrives along +z
   // Trunk: stems wound round a core.
-  wood.push(tube([V(0, -1, 0), V(0.1, 3, 0), V(-0.1, 6.5, 0.1), V(0, 10, 0)], t => 1.45 - 0.5 * Math.sin(t * Math.PI) + 0.25 * t, 30, 20));
+  wood.push(tube([V(0, -1, 0), V(0.1, 3, 0), V(-0.1, 6.5, 0.1), V(0, 10, 0)], t => 1.45 - 0.5 * Math.sin(t * Math.PI) + 0.25 * t, 40, 32));
   for (let i = 0; i < 15; i++) {
     const a = i / 15 * TAU, turn = between(1.7, 2.5), thick = between(0.42, 0.72);
     const points = [[3.6, -0.7], [2.2, 0.9], [1.45, 3], [1.15, 5.4], [1.3, 7.8], [1.9, 10.2]].map(([r, y], k) => {
       const b = a + turn * k / 5, q = r + between(-0.12, 0.2);
       return V(Math.cos(b) * q, y, Math.sin(b) * q);
     });
-    wood.push(tube(points, t => thick * (1.15 - 0.5 * t) + 0.05 * Math.sin(t * 17 + i * 2), 64, 14));
+    wood.push(tube(points, t => (thick * (1.15 - 0.5 * t) + 0.05 * Math.sin(t * 17 + i * 2)) * Math.sqrt(1.001 - Math.max(0, (t - 0.84) / 0.16) ** 2), 110, 24));
   }
   // Roots that snake out over the meadow.
   for (let i = 0; i < 26; i++) {
-    const a = i / 26 * TAU + between(-0.1, 0.1), far = between(6.5, 14), thick = between(0.28, 0.6), points = [];
+    const a = i / 26 * TAU + between(-0.1, 0.1), far = between(6.5, 14) * (0.5 + 1.25 / scale), thick = between(0.28, 0.6), points = [];
     if (front(a) < 0.2) continue;
     for (let k = 0; k <= 6; k++) {
       const t = k / 6, r = 2 + (far - 2) * t, b = a + Math.sin(t * 5 + i) * 0.13 * (0.3 + t);
       points.push(V(Math.cos(b) * r, 1.5 * (1 - t) ** 3.2 + 0.05 + 0.10 * Math.sin(t * 9 + i * 3) - 0.22 * t, Math.sin(b) * r));
     }
-    wood.push(tube(points, t => thick * (1 - t) ** 0.8 + 0.03, 40, 9));
+    wood.push(tube(points, t => thick * (1 - t) ** 0.8 + 0.03, 60, 16));
   }
   // Branches.
   const segments = [24, 14, 9, 6], sides = [14, 10, 7, 5], lengths = [5.0, 3.6, 2.7, 2.0], hangs = [0, 9, 17, 16];
@@ -236,6 +236,10 @@ export function greatTree(scale) {
     const a = i / 16 * TAU * 3 + between(-0.15, 0.15), up = i % 5 === 0 ? between(1.5, 2.2) : i % 3 === 0 ? between(0.75, 1.0) : between(0.25, 0.65);
     grow(V(Math.cos(a) * 0.9, between(8.4, 10), Math.sin(a) * 0.9), V(Math.cos(a), up, Math.sin(a)), between(0.5, 0.68), 0);
   }
+  // A bigger crown needs more threads and blossoms to stay as dense.
+  const more = Math.max(0, Math.round((scale / 2.5) ** 2) - 2), near = 0.16 * scale;
+  for (const s of strands.slice()) for (let i = 0; i < more; i++) strands.push([s[0] + between(-near, near), s[1], s[2] + between(-near, near), s[3] * between(0.55, 1)]);
+  for (const b of blossoms.slice()) { b[3] *= 1.5; for (let i = 0; i < more; i++) blossoms.push([b[0] + between(-near, near), b[1] + between(-near, near) * 0.5, b[2] + between(-near, near), between(0.5, 1.5)]); }
   const geometry = mergeGeometries(wood).scale(scale, scale, scale), uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);   // keeps the bark its normal size
   return { wood: geometry, strands, blossoms };
@@ -303,7 +307,7 @@ export function makeStrands(strands, colorTop, colorTip) {
         float travel = pow(0.5 + 0.5 * sin(vLong * 0.35 - uTime * 1.5 + vChance * 6.28), 10.0);
         float g = (0.08 + leaves * 0.42 + thread * 0.16) * (0.30 + 0.85 * vT) * (1.0 + travel * 1.8) + smoothstep(0.965, 1.0, vT) * smoothstep(1.0, 0.2, x) * 0.7;
         // In a moment, light pours down all the threads together.
-        float pour = pow(0.5 + 0.5 * sin(vP.y * 0.22 + uMoment.w * 1.5), 5.0) * uMoment.z * smoothstep(60.0, 40.0, distance(vP.xz, uMoment.xy));
+        float pour = pow(0.5 + 0.5 * sin(vP.y * 0.22 + uMoment.w * 1.5), 5.0) * uMoment.z * smoothstep(105.0, 80.0, distance(vP.xz, uMoment.xy));
         g *= (1.0 - 0.55 * uHush) * (1.0 + 1.3 * pour);
         vec3 c = mix(uTop, uTip, clamp(vT * 0.85 + vChance * 0.3 - 0.1, 0.0, 1.0));
         c = mix(c, vec3(0.45, 0.80, 1.0), step(0.88, vChance) * 0.7);
