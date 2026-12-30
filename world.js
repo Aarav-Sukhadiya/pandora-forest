@@ -42,7 +42,7 @@ export const STOPS = [
   { z: HOLLOW.z, reach: 14, look: new THREE.Vector3(pathX(-195), 8, -195) },
   stop(WATERFALL, 40, 14),
   stop(OVERLOOK, 100, 8),
-  { z: END_Z, reach: 14, look: new THREE.Vector3(0, 19, CLEARING_Z) },
+  { z: END_Z, reach: 14, look: new THREE.Vector3(0, 24, CLEARING_Z) },
 ];
 
 export const WATER_LEVEL = -0.7;

@@ -172,13 +172,14 @@ export function makeSky() {
 }
 
 // ---------- Water: mirrors the sky, with threads of light below the surface ----------
-// foam: { x, z, reach } where falling water lands
+// foam: { x, z, reach, wall, dir } where falling water lands, and the cliff it comes down
 export function makeWater(radius, choppy, foam = { x: 0, z: 0, reach: 0 }) {
   return new THREE.Mesh(new THREE.CircleGeometry(radius, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { ...shared, uChoppy: { value: choppy }, uFoam: { value: new THREE.Vector3(foam.x, foam.z, foam.reach) } },
+    uniforms: { ...shared, uChoppy: { value: choppy }, uFoam: { value: new THREE.Vector3(foam.x, foam.z, foam.reach) },
+      uWall: { value: new THREE.Vector3(foam.wall?.x, foam.wall?.z, foam.wall?.r) }, uDir: { value: new THREE.Vector2(...(foam.dir ?? [1, 0])) } },
     vertexShader: 'varying vec3 vP; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: /* glsl */`
-      varying vec3 vP; uniform float uChoppy; uniform vec3 uFoam, uHand;
+      varying vec3 vP; uniform float uChoppy; uniform vec3 uFoam, uHand, uWall; uniform vec2 uDir;
       ${skyGLSL}
       float ripple(vec2 p, vec2 from, float reach) { float d = distance(p, from); return sin(d * 4.5 - uTime * 6.0) * 0.12 * smoothstep(reach, 0.0, d); }
       float waves(vec2 p) { return noise(vec3(p * 1.3, uTime * 0.35)) + 0.4 * noise(vec3(p * 3.7 + 9.0, uTime * 0.6))
@@ -193,6 +194,14 @@ export function makeWater(radius, choppy, foam = { x: 0, z: 0, reach: 0 }) {
         float thread = smoothstep(0.05, 0.0, abs(noise(vec3(vP.xz * 0.9 + n.xz * 2.0, uTime * 0.08)) - 0.5));
         vec3 c = skyColor(normalize(r)) * mirror + vec3(0.002, 0.016, 0.022) + vec3(0.02, 0.30, 0.36) * thread * 0.12;
         if (uFoam.z > 0.0) {
+          // Follow the mirrored ray to the cliff and see whether it meets the falls there.
+          vec3 calm = reflect(view, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.4))); calm.y = abs(calm.y);
+          vec2 o = vP.xz - uWall.xy, w = normalize(calm.xz); float b = dot(o, w), s = -b + sqrt(max(b * b - dot(o, o) + (uWall.z + 3.0) * (uWall.z + 3.0), 0.0));
+          vec2 hit = normalize(o + w * s); float high = s * calm.y / max(length(calm.xz), 0.01), angle = abs(atan(hit.x * uDir.y - hit.y * uDir.x, dot(hit, uDir)));
+          float half1 = mix(mix(0.50, 0.37, smoothstep(6.0, 9.0, high)), 0.24, smoothstep(17.0, 21.0, high));
+          float shine = smoothstep(half1 + 0.08, half1 - 0.22, angle) * smoothstep(31.0, 26.0, high);
+          c = mix(c, vec3(0.012, 0.035, 0.050), smoothstep(1.75, 1.4, angle) * smoothstep(32.0, 26.0, high) * 0.8);       // dark rock
+          c += vec3(0.12, 0.30, 0.38) * shine * (0.25 + 1.0 * noise(vec3(angle * 34.0, high * 0.25 + uTime * 1.6, 1.0))) * (0.55 + 0.9 * clamp(h, 0.0, 1.0)) * mirror;
           float d = distance(vP.xz, uFoam.xy), churn = fbm(vec3(vP.xz * 1.1 - normalize(vP.xz - uFoam.xy) * uTime * 0.7, uTime * 0.25));
           float froth = smoothstep(0.62, 0.95, churn + 0.62 * smoothstep(uFoam.z, 0.0, d));
           c += mix(vec3(0.05, 0.28, 0.36), vec3(0.40, 0.68, 0.80), froth) * froth * 0.55 + vec3(0.01, 0.10, 0.14) * smoothstep(uFoam.z * 1.4, 0.0, d);

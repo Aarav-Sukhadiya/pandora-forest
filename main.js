@@ -9,7 +9,7 @@ import { between, blocksView, CLEARING_SIZE, CLEARING_Z, cliff, END_Z, EYE, fore
 import { makeSky, makeWater, night, shared } from './glow.js';
 import * as flora from './flora.js';
 import { drawAgain, drawOnce, Field, makeCard, simplify, solid } from './lod.js';
-import { cliffWall, floatingRock, rockLook, FALLS, wallHeight, WALL_ANGLE } from './rocks.js';
+import { cliffWall, floatingRock, ledgeHeight, rockLook, FALLS, SIDE_FALLS, wallHeight, WALL_ANGLE } from './rocks.js';
 import * as life from './life.js';
 
 // ---------- Settings ----------
@@ -255,11 +255,11 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
     return { m: matrix(x + Math.sign(x - pathX(z)) * size * 0.4, y - size * 0.12, z, size, random() * 6.28, between(-0.2, 0.2), between(-0.2, 0.2)) };
   });
   for (let i = 0; i < 46; i++) {       // boulders at the foot of the waterfall
-    const a = Math.atan2(WATERFALL.dir[1], WATERFALL.dir[0]) + (random() < 0.5 ? -1 : 1) * between(0.4, 1.75), r = WALL.r + between(-3.5, 0.5), size = between(1.6, 5.5);
+    const a = Math.atan2(WATERFALL.dir[1], WATERFALL.dir[0]) + (random() < 0.5 ? -1 : 1) * between(0.62, 1.75), r = WALL.r + between(-3.5, 0.5), size = between(1.6, 5.5);
     items.push({ m: matrix(WALL.x + Math.cos(a) * r, WATER_LEVEL - size * 0.22, WALL.z + Math.sin(a) * r, size, random() * 6.28, between(-0.3, 0.3), between(-0.3, 0.3)) });
   }
   const mossGlow = `diffuseColor.rgb = mix(albedo * vec3(0.5, 0.6, 0.62), vec3(0.04, 0.12, 0.05), smoothstep(0.4, 0.7, noise3(vWorldP * 2.0)));
-    light = vec3(0.1, 0.8, 0.75) * step(0.992, hash3(floor(vWorldP * 16.0))) * 0.8;`;
+    vec3 at = fract(vWorldP * 16.0) - 0.5; light = vec3(0.1, 0.8, 0.75) * step(0.985, hash3(floor(vWorldP * 16.0))) * smoothstep(0.35, 0.05, length(at));`;
   scatter(kit.rocks, items, { veins: mossGlow });
   scatter(kit.log, [[-5.5, -34, 7, 0.7], [6.5, -110, 8, 2.2], [-6, -232, 6, 1.2], [6, -318, 7, 0.9], [-6, -440, 7, 2.0]].map(([dx, z, size, turn]) => {
     const x = pathX(z) + dx;
@@ -351,18 +351,28 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
 }
 
 // ---------- The great tree ----------
+let blossom;
 {
-  const y = groundHeight(0, CLEARING_Z), { wood, strands } = flora.greatTree(GREAT_TREE_SIZE);
+  const y = groundHeight(0, CLEARING_Z), { wood, strands, blossoms } = flora.greatTree(GREAT_TREE_SIZE);
   const tree = new THREE.Mesh(wood, night(new THREE.MeshStandardMaterial({ ...bark, roughness: 0.9, color: 0xd8ccd6 }), {
-    veins: `float vein = smoothstep(0.05, 0.0, abs(noise3(vWorldP * vec3(1.6, 0.5, 1.6)) - 0.5));
-      light = vec3(0.75, 0.35, 1.0) * vein * (0.35 + 0.65 * pow(0.5 + 0.5 * sin(vWorldP.y * 0.9 - uTime * 1.2), 3.0)) * 0.9 + albedo * vec3(0.32, 0.16, 0.42);`,
+    // Light runs up inside the wood along its grain, and the curtain of tendrils shines on it from outside.
+    veins: `vec2 grain = vMapUv * vec2(0.9, 0.22);
+      float wander = noise3(vec3(grain * vec2(1.0, 2.0), 3.0)) * 0.7;
+      float line = abs(fract(grain.x + wander) - 0.5), vein = smoothstep(0.055, 0.0, line) * smoothstep(0.35, 0.65, noise3(vec3(grain * vec2(1.5, 1.2), 8.0)));
+      float flow = 0.25 + 1.3 * pow(0.5 + 0.5 * sin(vMapUv.y * 0.55 - uTime * 1.6 + wander * 4.0), 5.0);
+      float ring = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+      diffuseColor.rgb *= 0.75;
+      light = vec3(0.80, 0.40, 1.0) * vein * flow + albedo * vec3(1.15, 0.50, 1.35) * (0.45 + 1.1 * ring * ring) * smoothstep(-2.0, 12.0, vWorldP.y + 4.0);`,
   }));
   tree.castShadow = tree.receiveShadow = true;
   tree.position.set(0, y, CLEARING_Z);
-  const curtain = flora.makeStrands(strands, 0x7a4dff, 0xffa8ec);
+  const curtain = flora.makeStrands(strands, 0x6a3dff, 0xff9ae6);
+  blossom = flora.makeBlossoms(blossoms, 0xffb0f0, 0x7a48ff);
   curtain.position.copy(tree.position);
-  scene.add(tree, curtain);
-  far.push(tree, curtain);
+  blossom.mesh.position.copy(tree.position);
+  blossom.mesh.renderOrder = curtain.renderOrder = 62;
+  scene.add(tree, curtain, blossom.mesh);
+  far.push(tree, curtain, blossom.mesh);
   lights.push({ x: 0, z: CLEARING_Z, reach: 19 * GREAT_TREE_SIZE, c: color(0xb070ff, 0.55) });
 }
 
@@ -395,6 +405,9 @@ const canopyLook = { sway: 0.045, veins: `diffuseColor.rgb *= vec3(0.55, 0.85, 0
       float path = 1.0 - smoothstep(0.5, 1.5, abs(vWorldP.x - pathAt(vWorldP.z)) + noise3(vWorldP * 1.7) * 0.9 - 0.4);
       float threads = smoothstep(0.045, 0.0, abs(noise3(vWorldP * 2.3) - 0.5)) + 0.7 * smoothstep(0.04, 0.0, abs(noise3(vWorldP * 5.1 + 3.0) - 0.5));
       light = soil * min(vColor.rgb, vec3(2.0)) * 2.6 + vec3(0.06, 0.75, 0.85) * path * (threads * 0.42 + soil.g * 0.35);
+      // Rings of light spread through the meadow from the great tree.
+      float home = distance(vWorldP.xz, vec2(0.0, ${CLEARING_Z.toFixed(1)}));
+      light += vec3(0.55, 0.25, 0.85) * (threads * 0.8 + soil.g * 0.7) * pow(0.5 + 0.5 * sin(home * 0.28 - uTime * 1.1), 8.0) * smoothstep(62.0, 15.0, home);
       // The ground lights up where you walk and where you point, in spreading rings.
       float step1 = distance(vWorldP.xz, uWalker.xz), hand = distance(vWorldP.xz, uHand.xz);
       light += vec3(0.05, 0.60, 0.75) * (threads + soil.g * 0.6) * (0.55 * smoothstep(5.5, 0.5, step1) + smoothstep(2.4, 0.0, hand) * (1.0 + 0.5 * sin(hand * 7.0 - uTime * 5.0)));`,
@@ -449,7 +462,7 @@ const mountains = [];
     for (let i = 0; i < falls; i++) {
       const a = Math.atan2(viewer.z - z, viewer.x - x) + (i - (falls - 1) / 2) * 0.75 + between(-0.2, 0.2), k = edge(a), out = [Math.cos(a), Math.sin(a)];
       const from = new THREE.Vector3(out[0] * k * size * 0.97, top(out[0] * k, out[1] * k) * size + 0.25, out[1] * k * size * 0.97);
-      parts.push(flora.makeFall(from, out, size * 0.16, size * tall * between(1.5, 2.1), size * between(0.08, 0.17), true));
+      parts.push(flora.makeFall({ from, out, leap: size * 0.14, drop: size * tall * between(1.3, 1.9), width: size * between(0.13, 0.24), wisp: true }));
     }
     for (const part of parts) { part.position.set(x, y, z); scene.add(part); far.push(part); }
     mountains.push({ parts, y, phase: random() * 6.28 });
@@ -473,13 +486,18 @@ const spray = (() => {
   wall.receiveShadow = true;
   const group = new THREE.Group();
   group.add(wall);
-  // One broad fall in the middle, thinner ones around it.
-  const falls = FALLS.map(([angle, width]) => {
-    const a = spin + angle, r = WALL.r + 6.5, out = [-Math.cos(a), -Math.sin(a)], y = wallHeight(angle) + 0.2;
-    const from = new THREE.Vector3(WALL.x + Math.cos(a) * r, y, WALL.z + Math.sin(a) * r), f = { from, out, leap: 4.6, drop: y - WATER_LEVEL, width };
-    group.add(flora.makeFall(from, out, f.leap, f.drop, width));
-    return f;
+  const at = (angle, r, y) => new THREE.Vector3(WALL.x + Math.cos(spin + angle) * r, y, WALL.z + Math.sin(spin + angle) * r);
+  // The great fall: from the rim to the first ledge, on to the second, then into the pool.
+  const levels = [a => wallHeight(a) + 0.15, a => ledgeHeight(a, 1) + 0.3, a => ledgeHeight(a, 0) + 0.3, () => WATER_LEVEL];
+  const falls = [[13, 11.9, 4.4], [18, 7.4, 4.5], [24, 2.9, 4.8]].map(([width, start, leap], k) => {
+    const lip = a => levels[k](a - spin), foot = a => levels[k + 1](a - spin), r = WALL.r + start;
+    return { from: at(0, r, lip(spin)), out: WATERFALL.dir.map(v => -v), leap, drop: lip(spin) - foot(spin), width, soft: k < 2 ? 0.80 : 0.94, round: { x: WALL.x, z: WALL.z, r, angle: spin, lip, foot } };
   });
+  for (const [angle, width] of SIDE_FALLS) {
+    const y = wallHeight(angle) + 0.2;
+    falls.push({ from: at(angle, WALL.r + 6.5, y), out: [-Math.cos(spin + angle), -Math.sin(spin + angle)], leap: 4.6, drop: y - WATER_LEVEL, width });
+  }
+  for (const f of falls) group.add(flora.makeFall(f));
   const made = flora.makeSpray(falls);
   group.add(made.group);
   scene.add(group);
@@ -489,8 +507,8 @@ const spray = (() => {
 
 // ---------- Water ----------
 POOLS.forEach(({ x, z, r }, i) => {
-  const [fx, fz] = [WALL.x + WATERFALL.dir[0] * (WALL.r + 1), WALL.z + WATERFALL.dir[1] * (WALL.r + 1)];
-  const water = i ? makeWater(r + 1, 0.10, { x: fx, z: fz, reach: 18 }) : makeWater(r + 1, 0.03);     // calm mirror, then the waterfall's pool
+  const [fx, fz] = [WALL.x + WATERFALL.dir[0] * (WALL.r - 1), WALL.z + WATERFALL.dir[1] * (WALL.r - 1)];
+  const water = i ? makeWater(r + 1, 0.10, { x: fx, z: fz, reach: 20, wall: WALL, dir: WATERFALL.dir }) : makeWater(r + 1, 0.03);     // calm mirror, then the waterfall's pool
   water.position.set(x, WATER_LEVEL, z);
   scene.add(water);
 });
@@ -541,7 +559,7 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(sharpness);
   composer.setSize(innerWidth, innerHeight);
-  spray.uScale.value = sparks.material.uniforms.uScale.value = innerHeight * sharpness;
+  blossom.uScale.value = spray.uScale.value = sparks.material.uniforms.uScale.value = innerHeight * sharpness;
 }
 addEventListener('resize', resize);
 resize();

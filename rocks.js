@@ -43,16 +43,21 @@ export function floatingRock(size, tall, seed, fine = 1) {
 
 // A horseshoe of cliffs around the pool. angle 0 is straight behind the water.
 export const WALL_ANGLE = 1.95;
-// The falls: angle on the cliff, width. The rock is worn smooth behind each.
-export const FALLS = [[0, 12], [-0.52, 3], [0.50, 4], [-0.80, 1.5], [0.84, 2.2], [1.14, 1.1], [-1.10, 2.4]];
-const worn = (angle, radius) => Math.max(...FALLS.map(([a, w]) => 1 - smoothstep(Math.abs(angle - a), w / radius * 0.5 + 0.02, w / radius * 0.5 + 0.13)));
+// Thin falls on the sides: angle on the cliff, width. The rock is worn smooth behind each.
+export const SIDE_FALLS = [[-0.80, 2.6], [0.83, 3.2], [-1.03, 1.3], [1.08, 1.6], [-1.26, 1.0]];
+export const FALLS = [[0, 23], ...SIDE_FALLS];
+// The great fall in the middle comes down in three steps, wider each time.
+const LEDGES = [0.33, 0.65];                                      // share of the way up
+const middle = angle => 1 - smoothstep(Math.abs(angle), 0.54, 0.72);
+export const ledgeHeight = (angle, k) => -4 + (wallHeight(angle) + 4) * (LEDGES[k] + 0.022 * noise(angle * 5, k * 9));
+const worn = (angle, radius) => Math.max(...SIDE_FALLS.map(([a, w]) => 1 - smoothstep(Math.abs(angle - a), w / radius * 0.5 + 0.02, w / radius * 0.5 + 0.13)));
 export function wallHeight(angle) {
-  const h = 33 + 7 * noise(angle * 1.4, 3.3) + 2 * noise(angle * 5, 8) - 3.5 * Math.exp(-((angle / 0.25) ** 2));
+  const h = 33 + 7 * noise(angle * 1.4, 3.3) * smoothstep(Math.abs(angle), 0, 0.7) + 2 * noise(angle * 5, 8) * smoothstep(Math.abs(angle), 0.2, 0.7) - 0.7 * noise(angle * 9, 4) - 3.5 * Math.exp(-((angle / 0.25) ** 2));
   return h * (1 - smoothstep(Math.abs(angle), 1.2, WALL_ANGLE) ** 1.5) * (1 + 0.16 * noise(angle * 9, 31) * smoothstep(Math.abs(angle), 1.2, 1.5));
 }
 export function cliffWall(radius, dir) {
   const spin = Math.atan2(dir[1], dir[0]);
-  return grid(260, 170, false, (u, v) => {
+  return grid(300, 230, false, (u, v) => {
     const angle = (u * 2 - 1) * WALL_ANGLE, h = wallHeight(angle), across = angle * radius;
     let r, y, shade = 1;
     if (v < 0.66) {
@@ -62,9 +67,12 @@ export function cliffWall(radius, dir) {
       const ledge = smoothstep(t, 0.40, 0.44) * (1.2 + 2 * noise(angle * 2, 12)) + smoothstep(t, 0.72, 0.75) * (1 + 1.6 * noise(angle * 2.6, 20));
       r = radius + t * 2.5 + Math.max(0, ledge) - (flute * 2.5 + crack * 0.9 + strata * 0.6) * (1 - 0.5 * t ** 6);
       r = lerp(r, radius + 3 + t * 1.5 - crack * 0.5 - strata * 0.45, sheer);
+      const c = middle(angle), up = k => smoothstep(y, ledgeHeight(angle, k), ledgeHeight(angle, k) + 0.7);
+      r = lerp(r, radius + 0.5 + 4.5 * up(0) + 4.5 * up(1) + t * 0.6 - Math.max(0, flute) * 0.9 - crack * 0.55 - strata * 0.5, c);
       shade = 0.4 + 0.6 * smoothstep(flute * 0.6 + crack * 0.4, -0.5, 0.7);
-    } else if (v < 0.83) { const t = (v - 0.66) / 0.17; r = radius + 4.7 + t * 5.5; y = h + noise(across / 4, t * 2, 5) * 0.7 * t; }
-    else { const t = (v - 0.83) / 0.17; r = radius + 10.2 + t * 7; y = lerp(h, -5, t ** 1.4) + noise(across / 5, t * 4, 2) * 1.5 * t; }
+      shade *= 1 - 0.25 * Math.max(c, sheer);                     // wet rock is darker
+    } else if (v < 0.83) { const t = (v - 0.66) / 0.17; r = radius + lerp(4.7, 10.4, middle(angle)) + t * 5.5; y = h + noise(across / 4, t * 2, 5) * 0.7 * t; }
+    else { const t = (v - 0.83) / 0.17; r = radius + lerp(10.2, 15.9, middle(angle)) + t * 7; y = lerp(h, -5, t ** 1.4) + noise(across / 5, t * 4, 2) * 1.5 * t; }
     const a = spin + angle;
     return [Math.cos(a) * r, y, Math.sin(a) * r, shade];
   });

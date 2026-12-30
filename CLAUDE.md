@@ -21,7 +21,7 @@ It must be served over HTTP (`file://` blocks the models) and needs internet: th
 - `glow.js`: `night(material, …)`, the shared uniforms, the mist GLSL, the sky and the water that mirrors it.
 - `flora.js`: procedural geometry (trunks, glowing plants, great tree) and the custom-shader strands, waterfall, seeds and sparks.
 - `lod.js`: `Field` (instances with level of detail), `simplify`, `makeCard`.
-- `rocks.js`: floating mountains, the waterfall cliff (`FALLS` lists its streams) and the rock material.
+- `rocks.js`: floating mountains, the waterfall cliff (`SIDE_FALLS` are the thin streams; the great fall steps down over `ledgeHeight()`, and `main.js` builds its three sheets from the same function, so change them together) and the rock material.
 - `life.js`: GPU-animated swarms (moths, spinners, flyers, petals, mist, moonlight shafts). All motion is in the vertex shader.
 - `main.js`: count and exposure settings at the top, then asset loading, placement of everything section by section, post-processing, and the scroll/animation loop.
 
