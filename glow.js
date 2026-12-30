@@ -6,7 +6,22 @@ export const shared = {
   uMoon: { value: new THREE.Vector3(-0.35, 0.62, -0.7).normalize() },
   uWalker: { value: new THREE.Vector3(0, -99, 0) },      // where you stand
   uHand: { value: new THREE.Vector3(0, -99, 0) },        // where the pointer touches the ground
+  // A landmark's moment (see moments.js):
+  uMoment: { value: new THREE.Vector4() },               // its middle (x, z), strength 0..1, seconds since it began
+  uHush: { value: 0 },                                   // the stillness just before
+  uKind: { value: 0 },                                   // which landmark
+  uRoute: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },     // the flock's way
 };
+
+// Rings of light running out from the middle of a moment.
+export const momentGLSL = /* glsl */`
+  uniform vec4 uMoment; uniform float uHush;
+  float momentRing(vec2 at) {
+    if (uMoment.z <= 0.0 || uMoment.w < 3.0) return 0.0;
+    float age = mod(uMoment.w - 3.0, 7.5), off = (distance(at, uMoment.xy) - age * 12.0) / (1.6 + age * 0.7);
+    return exp(-off * off) * uMoment.z * smoothstep(7.5, 4.0, age);
+  }
+`;
 
 export const mistGLSL = /* glsl */`
   uniform float uTime; uniform vec3 uMoon;
@@ -35,7 +50,7 @@ export const mistGLSL = /* glsl */`
 export function night(material, { veins, sway = 0, curl = false, reach = 0, extra } = {}) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, shared);
-    shader.vertexShader = `varying vec3 vWorldP, vLocal, vGlow; varying float vTouch; uniform float uTime; uniform vec3 uWalker, uHand;
+    shader.vertexShader = `varying vec3 vWorldP, vLocal, vGlow; varying float vTouch; uniform float uTime; uniform vec3 uWalker, uHand; ${momentGLSL}
       #ifdef USE_INSTANCING
         attribute vec3 glow;
       #endif
@@ -66,7 +81,7 @@ export function night(material, { veins, sway = 0, curl = false, reach = 0, extr
         mvPosition = modelMatrix * mvPosition;
         ${sway ? `float lift = abs(mvPosition.y - origin.y);
           // Gusts roll through the forest, so you can watch the wind arrive.
-          float gust = pow(0.5 + 0.5 * sin(dot(origin.xz, vec2(0.075, 0.05)) - uTime * 0.85 + sin(origin.z * 0.03) * 2.0), 2.0);
+          float gust = pow(0.5 + 0.5 * sin(dot(origin.xz, vec2(0.075, 0.05)) - uTime * 0.85 + sin(origin.z * 0.03) * 2.0), 2.0) * (1.0 - 0.85 * uHush) + 0.7 * momentRing(origin.xz);
           float sway = lift * ${sway.toFixed(3)};
           mvPosition.xz += vec2(0.9, 0.35) * sway * gust * 2.2;
           mvPosition.xz += vec2(sin(uTime * 1.3 + origin.x * 1.7 + lift), cos(uTime * 1.1 + origin.z * 1.7 + lift)) * sway * (0.5 + gust);
@@ -75,7 +90,7 @@ export function night(material, { veins, sway = 0, curl = false, reach = 0, extr
         vWorldP = mvPosition.xyz;
         mvPosition = viewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`);
-    shader.fragmentShader = 'varying vec3 vWorldP, vLocal, vGlow; varying float vTouch;\n' + mistGLSL + `
+    shader.fragmentShader = 'varying vec3 vWorldP, vLocal, vGlow; varying float vTouch;\n' + mistGLSL + momentGLSL + `
       float hash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
       float noise3(vec3 p) {
         vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -85,6 +100,8 @@ export function night(material, { veins, sway = 0, curl = false, reach = 0, extr
       ` + shader.fragmentShader
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${veins ? `{ vec3 albedo = diffuseColor.rgb; float pulse = 0.72 + 0.28 * sin(uTime * 0.8 + vWorldP.x * 0.35 + vWorldP.z * 0.3) + 0.9 * pow(0.5 + 0.5 * sin(dot(vWorldP.xz, vec2(0.03, 0.09)) + uTime * 0.9), 14.0);   // breathing, and waves of light running through the forest
+          float away = distance(vWorldP.xz, uMoment.xy);
+          pulse = mix(pulse, 0.85 + 0.40 * sin(uMoment.w * 1.5 - away * 0.10), uMoment.z * smoothstep(110.0, 60.0, away)) * (1.0 - 0.6 * uHush) + 1.7 * momentRing(vWorldP.xz) * smoothstep(1.0, 9.0, distance(vWorldP, cameraPosition));     // one heartbeat
           pulse *= 1.0 + vTouch * 1.5; vec3 light = vec3(0.0); ${veins}
           totalEmissiveRadiance += light * pulse; }` : ''}`)
       .replace('#include <fog_fragment>', `
@@ -101,7 +118,7 @@ export function night(material, { veins, sway = 0, curl = false, reach = 0, extr
 // ---------- Sky: stars, a gas giant with bands and a storm, and two moons ----------
 // Also used by the water, which mirrors it.
 const skyGLSL = /* glsl */`
-      ${mistGLSL}
+      ${mistGLSL} ${momentGLSL}
       float hash(vec3 p) { p = fract(p * vec3(443.897, 441.423, 437.195)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
       float noise(vec3 p) {
         vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -127,6 +144,13 @@ const skyGLSL = /* glsl */`
         float star = step(0.9925 - milky * 0.006, h) * smoothstep(0.32, 0.0, length(at));
         c += star * mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.85, 0.7), fract(h * 91.0)) * (0.4 + 2.5 * pow(fract(h * 571.0), 6.0));
 
+        if (uMoment.z > 0.0) for (int i = 0; i < 3; i++) {      // shooting stars, which the water mirrors too
+          float t = uMoment.w * 0.23 + float(i) * 0.37, turn = floor(t), k = fract(t) * 4.0;
+          if (k > 1.0) continue;
+          vec3 go = normalize(vec3(0.75, -0.42, 0.1)), head = normalize(vec3(-1.0 + 1.5 * hash(vec3(turn, float(i), 1.0)), 0.75 + 0.35 * hash(vec3(turn, float(i), 2.0)), -1.0)) + go * k * 0.55;
+          vec3 off = d - normalize(head); float along = dot(off, go), across = length(off - go * along);
+          c += vec3(0.7, 0.9, 1.0) * smoothstep(0.0035, 0.0, across) * smoothstep(-0.22, 0.0, along) * step(along, 0.0) * sin(k * 3.1416) * 2.2 * uMoment.z;
+        }
         vec3 sun = normalize(vec3(-0.55, 0.45, 0.75)), n;
         float a = ball(d, vec3(-0.40, 0.48, -1.0), 0.29, n);
         if (a > 0.0) {
@@ -186,13 +210,13 @@ export function makeWater(radius, choppy, foam = { x: 0, z: 0, reach: 0 }) {
         + ripple(p, uHand.xz, 2.2) * 1.2 + (uFoam.z > 0.0 ? ripple(p, uFoam.xy, uFoam.z) * 1.5 : 0.0); }
       void main() {
         vec3 view = normalize(vP - cameraPosition);
-        float e = 0.05, h = waves(vP.xz);
-        vec3 n = normalize(vec3((h - waves(vP.xz + vec2(e, 0.0))) / e * uChoppy, 1.0, (h - waves(vP.xz + vec2(0.0, e))) / e * uChoppy));
+        float e = 0.05, h = waves(vP.xz), choppy = uChoppy * (1.0 - 0.75 * uHush);
+        vec3 n = normalize(vec3((h - waves(vP.xz + vec2(e, 0.0))) / e * choppy, 1.0, (h - waves(vP.xz + vec2(0.0, e))) / e * choppy));
         vec3 r = reflect(view, n);
         r.y = abs(r.y);
         float mirror = 0.7 + 0.3 * pow(1.0 - max(dot(-view, n), 0.0), 3.0);
         float thread = smoothstep(0.05, 0.0, abs(noise(vec3(vP.xz * 0.9 + n.xz * 2.0, uTime * 0.08)) - 0.5));
-        vec3 c = skyColor(normalize(r)) * mirror + vec3(0.002, 0.016, 0.022) + vec3(0.02, 0.30, 0.36) * thread * 0.12;
+        vec3 c = skyColor(normalize(r)) * mirror + vec3(0.002, 0.016, 0.022) + vec3(0.02, 0.30, 0.36) * thread * (0.12 + 0.5 * uMoment.z) + vec3(0.06, 0.34, 0.42) * momentRing(vP.xz) * (0.4 + 0.6 * h);
         if (uFoam.z > 0.0) {
           // Follow the mirrored ray to the cliff and see whether it meets the falls there.
           vec3 calm = reflect(view, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.4))); calm.y = abs(calm.y);

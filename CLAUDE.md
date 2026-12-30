@@ -23,6 +23,7 @@ It must be served over HTTP (`file://` blocks the models) and needs internet: th
 - `lod.js`: `Field` (instances with level of detail), `simplify`, `makeCard`.
 - `rocks.js`: floating mountains, the waterfall cliff (`SIDE_FALLS` are the thin streams; the great fall steps down over `ledgeHeight()`, and `main.js` builds its three sheets from the same function, so change them together) and the rock material.
 - `life.js`: GPU-animated swarms (moths, spinners, flyers, petals, mist, moonlight shafts). All motion is in the vertex shader.
+- `moments.js`: what happens when you linger at a landmark: a hush, then one shared heartbeat, rings of light, gathering creatures and a passing flock. It drives `uMoment`, `uHush`, `uKind` and `uRoute` in `glow.js`; the creatures' shapes are in `life.js` (`makeGuests`, `makeFlock`, `makeMoonbow`). `?calm` turns it off, and reduced motion skips it.
 - `main.js`: count and exposure settings at the top, then asset loading, placement of everything section by section, post-processing, and the scroll/animation loop.
 
 The walk runs toward **negative z**, from `START_Z` to `END_Z`; the great tree is at `CLEARING_Z`. The page's scroll length is the `3000vh` body height in `index.html`.

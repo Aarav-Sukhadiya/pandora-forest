@@ -11,6 +11,7 @@ import * as flora from './flora.js';
 import { drawAgain, drawOnce, Field, makeCard, simplify, solid } from './lod.js';
 import { cliffWall, floatingRock, ledgeHeight, rockLook, FALLS, SIDE_FALLS, wallHeight, WALL_ANGLE } from './rocks.js';
 import * as life from './life.js';
+import { makeMoments } from './moments.js';
 
 // ---------- Settings ----------
 const GIANT_TREES = 150;
@@ -26,6 +27,7 @@ const VINES = 1750;
 const SEEDS = 260;
 const PLANT_VIEW = 110, TREE_VIEW = 240;   // how far away things are still drawn
 const EXPOSURE = 1.15;
+const MOMENTS = !new URLSearchParams(location.search).has('calm');   // what happens when you linger at a landmark; ?calm turns it off
 const TEAL = 0x18e0ff, GREEN = 0x3dffa0, VIOLET = 0x9a5cff, PINK = 0xff4fc0, BLUE = 0x3a7bff, ORANGE = 0xff7a3a;
 
 // ---------- Renderer ----------
@@ -565,6 +567,8 @@ scene.add(sparks);
   );
 }
 
+const moments = MOMENTS && makeMoments(scene);
+
 // ---------- Picture effects ----------
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
@@ -663,6 +667,10 @@ function frame(ms) {
 
   shared.uTime.value = time;
   shared.uWalker.value.set(x, 0, z);
+  if (moments) {
+    moments.update(still ? 999 : z, step / 1000);
+    renderer.toneMappingExposure = EXPOSURE * (1 - 0.25 * moments.hush);
+  }
   // Where the pointer meets the ground.
   view.set(mouse.x, -mouse.y, 0.5).unproject(camera).sub(camera.position).normalize();
   const t = view.y < -0.02 ? EYE / -view.y : 99;

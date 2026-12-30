@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { between, noise, random } from './world.js';
-import { mistGLSL, shared } from './glow.js';
+import { mistGLSL, momentGLSL, shared } from './glow.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
@@ -294,7 +294,7 @@ export function makeStrands(strands, colorTop, colorTip) {
       }`,
     fragmentShader: /* glsl */`
       varying float vT, vX, vChance, vLong, vNear; varying vec3 vP; uniform vec3 uTop, uTip;
-      ${mistGLSL}
+      ${mistGLSL} ${momentGLSL}
       void main() {
         // A thread with small leaves of light along it; from afar they melt into an even glow.
         float u = vLong * 2.1 + vChance * 9.0, x = abs(vX), leaf = 0.95 * sin(fract(u) * 3.1416);
@@ -302,6 +302,9 @@ export function makeStrands(strands, colorTop, colorTip) {
         float thread = smoothstep(0.35, 0.0, x);
         float travel = pow(0.5 + 0.5 * sin(vLong * 0.35 - uTime * 1.5 + vChance * 6.28), 10.0);
         float g = (0.08 + leaves * 0.42 + thread * 0.16) * (0.30 + 0.85 * vT) * (1.0 + travel * 1.8) + smoothstep(0.965, 1.0, vT) * smoothstep(1.0, 0.2, x) * 0.7;
+        // In a moment, light pours down all the threads together.
+        float pour = pow(0.5 + 0.5 * sin(vP.y * 0.22 + uMoment.w * 1.5), 5.0) * uMoment.z * smoothstep(60.0, 40.0, distance(vP.xz, uMoment.xy));
+        g *= (1.0 - 0.55 * uHush) * (1.0 + 1.3 * pour);
         vec3 c = mix(uTop, uTip, clamp(vT * 0.85 + vChance * 0.3 - 0.1, 0.0, 1.0));
         c = mix(c, vec3(0.45, 0.80, 1.0), step(0.88, vChance) * 0.7);
         c *= c * g * 0.62 * (0.25 + 0.85 * fract(vChance * 7.3)) * (0.16 + 0.84 * vNear) * smoothstep(0.0, 0.03, vT);
