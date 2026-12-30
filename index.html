@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pandora forest</title>
+<style>
+  body { margin: 0; height: 3000vh; background: #040b18; }
+  canvas { position: fixed; inset: 0; display: block; }
+  #loading { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: 2rem; text-align: center;
+             background: #040b18; color: #cfe9ee; font: 1.1rem/1.5 system-ui, sans-serif; transition: opacity 1.2s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+  "meshoptimizer": "https://cdn.jsdelivr.net/npm/meshoptimizer@1.0.1/meshopt_simplifier.js"
+} }
+</script>
+</head>
+<body>
+<div id="loading">Loading…</div>
+<script>
+  if (location.protocol === 'file:')
+    document.getElementById('loading').textContent = 'Run ./start.sh in this folder to open the scene. Browsers block 3D models in double-clicked files.';
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
